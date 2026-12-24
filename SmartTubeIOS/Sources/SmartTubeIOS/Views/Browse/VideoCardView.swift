@@ -32,6 +32,9 @@ public struct VideoCardView: View {
     /// iOS call sites continue using their own tap handlers; this is only invoked
     /// from the `#else` (tvOS) modifier block below.
     public var onSelect: (() -> Void)? = nil
+    /// Called on tvOS when the card gains focus. Feed grids use it to scroll the
+    /// focused row to the top so the selection stays on the first visible row.
+    public var onFocus: (() -> Void)? = nil
 
     @Environment(AuthService.self) private var authService
     @Environment(SettingsStore.self) private var store
@@ -65,11 +68,18 @@ public struct VideoCardView: View {
         currentPlaylistId ?? video.playlistId
     }
 
-    public init(video: Video, compact: Bool = false, currentPlaylistId: String? = nil, onSelect: (() -> Void)? = nil) {
+    public init(
+        video: Video,
+        compact: Bool = false,
+        currentPlaylistId: String? = nil,
+        onSelect: (() -> Void)? = nil,
+        onFocus: (() -> Void)? = nil
+    ) {
         self.video = video
         self.compact = compact
         self.currentPlaylistId = currentPlaylistId
         self.onSelect = onSelect
+        self.onFocus = onFocus
     }
 
     // MARK: - Shared card content (tasks + context menu)
@@ -365,6 +375,7 @@ public struct VideoCardView: View {
             .onAppear { feedLog.info("[feed] id=\(self.video.id) title=\(self.video.title)") }
             .onChange(of: isFocused) { _, newValue in
                 focusLog.info("[VideoCard] isFocused=\(newValue) id=\(self.video.id)")
+                if newValue { onFocus?() }
                 #if canImport(WebKit)
                 if newValue, !video.isShort {
                     let videoId = video.id

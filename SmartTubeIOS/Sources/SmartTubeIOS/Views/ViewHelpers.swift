@@ -132,6 +132,7 @@ enum AppSymbol {
 
     // MARK: - Navigation / chevrons
     static let chevronLeft = "chevron.left"
+    static let chevronRight = "chevron.right"
     static let chevronUp = "chevron.up"
     static let chevronDown = "chevron.down"
 

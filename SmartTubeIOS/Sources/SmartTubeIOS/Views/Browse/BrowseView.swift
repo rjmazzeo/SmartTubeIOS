@@ -207,6 +207,16 @@ struct VideoGridSection: View {
     /// after rotation on iPad (GitHub issue #82 — wrong video tapped in landscape).
     @State private var orientationToken = UUID()
     #endif
+    #if os(tvOS)
+    /// Start index of the grid row that holds the focused card.
+    @State private var focusedRowStart: Int?
+
+    /// Scroll-target ID for a grid row; typed so it can't collide with other IDs
+    /// in the enclosing ScrollView.
+    private struct GridRowID: Hashable {
+        let startIndex: Int
+    }
+    #endif
 
     var body: some View {
         let compact = store.settings.compactThumbnails
@@ -246,24 +256,44 @@ struct VideoGridSection: View {
             // been laid out yet. Use LazyVStack + HStack rows (4 per row) instead,
             // which is the same approach BrowseView.content already uses on tvOS.
             let columnCount = 4
-            LazyVStack(alignment: .leading, spacing: videoGridRowSpacing) {
-                ForEach(Array(stride(from: 0, to: videos.count, by: columnCount)), id: \.self) { startIdx in
-                    let rowVideos = Array(videos[startIdx..<min(startIdx + columnCount, videos.count)])
-                    HStack(alignment: .top, spacing: videoGridRowSpacing) {
-                        ForEach(rowVideos) { video in
-                            VideoCardView(video: video, compact: false, onSelect: { onSelect(video) })
-                                .frame(maxWidth: .infinity)
-                                .accessibilityIdentifier("video.card.\(video.id)")
-                        }
-                        let remainder = columnCount - rowVideos.count
-                        if remainder > 0 {
-                            ForEach(0..<remainder, id: \.self) { _ in
-                                Color.clear.frame(maxWidth: .infinity)
+            // Pinned-selection scrolling: when a card gains focus, its row is scrolled
+            // to the top of the viewport, so the selection stays on the first visible
+            // row and UP/DOWN moves the feed rather than the highlight.
+            ScrollViewReader { proxy in
+                // Row gap is applied as top padding on each row (spacing 0) so it is part
+                // of the scroll target: a row scrolled to the top keeps that gap as headroom
+                // for the focused card's 1.08× lift and glow instead of being clipped
+                // (≈39pt at the focused row's 1.5× card size).
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(stride(from: 0, to: videos.count, by: columnCount)), id: \.self) { startIdx in
+                        let rowVideos = Array(videos[startIdx..<min(startIdx + columnCount, videos.count)])
+                        VideoGridRow(
+                            videos: rowVideos,
+                            columnCount: columnCount,
+                            isFocusedRow: focusedRowStart == startIdx,
+                            onSelect: onSelect,
+                            onFocus: {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    focusedRowStart = startIdx
+                                }
                             }
+                        )
+                        .padding(.top, videoGridRowSpacing)
+                        .id(GridRowID(startIndex: startIdx))
+                        .onAppear {
+                            if rowVideos.last?.id == videos.last?.id { loadMore?() }
                         }
                     }
-                    .onAppear {
-                        if rowVideos.last?.id == videos.last?.id { loadMore?() }
+                    // Trailing space so the last rows can also scroll up to the top.
+                    Color.clear
+                        .frame(height: 1)
+                        .containerRelativeFrame(.vertical) { height, _ in height * 0.6 }
+                        .accessibilityHidden(true)
+                }
+                .onChange(of: focusedRowStart) { _, start in
+                    guard let start else { return }
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        proxy.scrollTo(GridRowID(startIndex: start), anchor: .top)
                     }
                 }
             }
@@ -302,6 +332,83 @@ struct VideoGridSection: View {
         }
     }
 }
+
+#if os(tvOS)
+// MARK: - VideoGridRow
+
+/// One row of the tvOS feed grid. Laid out as a horizontal scroller so the focused row
+/// can be wider than the screen: its cards take 3/8 of the width (1.5× a normal 1/4
+/// column) and the row scrolls sideways as focus moves. Edge chevrons show when cards
+/// extend past either side of the screen.
+private struct VideoGridRow: View {
+    let videos: [Video]
+    let columnCount: Int
+    let isFocusedRow: Bool
+    let onSelect: (Video) -> Void
+    let onFocus: () -> Void
+
+    /// Which sides of the row have cards past the screen edge.
+    @State private var overflow = RowOverflow()
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: videoGridRowSpacing) {
+                ForEach(videos) { video in
+                    VideoCardView(
+                        video: video,
+                        compact: false,
+                        onSelect: { onSelect(video) },
+                        onFocus: onFocus
+                    )
+                    .containerRelativeFrame(
+                        .horizontal,
+                        count: isFocusedRow ? columnCount * 2 : columnCount,
+                        span: isFocusedRow ? 3 : 1,
+                        spacing: videoGridRowSpacing
+                    )
+                    .accessibilityIdentifier("video.card.\(video.id)")
+                }
+            }
+            .onGeometryChange(for: RowOverflow.self) { proxy in
+                // Content frame in the scroll view's visible coordinate space:
+                // minX < 0 means scrolled past the leading edge; maxX beyond the
+                // visible width means cards remain off the trailing edge.
+                let frame = proxy.frame(in: .scrollView(axis: .horizontal))
+                let visibleWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? frame.width
+                return RowOverflow(leading: frame.minX < -1, trailing: frame.maxX > visibleWidth + 1)
+            } action: { newValue in
+                overflow = newValue
+            }
+        }
+        // Don't clip the focused card's lift and glow at the row's edges.
+        .scrollClipDisabled()
+        .overlay(alignment: .leading) { edgeChevron(edge: .leading, visible: overflow.leading) }
+        .overlay(alignment: .trailing) { edgeChevron(edge: .trailing, visible: overflow.trailing) }
+        .animation(.easeInOut(duration: 0.25), value: overflow)
+    }
+
+    /// Chevron at a screen edge, shown only on sides where a card is hidden. Extends
+    /// into the horizontal safe area so it lines up with the focused row's cards, which
+    /// draw past the inset edge the normal rows stop at.
+    private func edgeChevron(edge: HorizontalEdge, visible: Bool) -> some View {
+        let isLeading = edge == .leading
+        return Image(systemName: isLeading ? AppSymbol.chevronLeft : AppSymbol.chevronRight)
+            .font(.system(size: 80, weight: .bold))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.7), radius: 8)
+            .padding(.horizontal, 20)
+            .ignoresSafeArea(edges: .horizontal)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct RowOverflow: Equatable {
+    var leading = false
+    var trailing = false
+}
+#endif
 
 // MARK: - VideoRowSection
 
