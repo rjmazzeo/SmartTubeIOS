@@ -9,7 +9,8 @@ All commands are `just` recipes (run `just` from the repo root to list them). Do
 
 ## Target simulator
 
-Single source of truth for the iOS/Catalyst target simulator — don't copy this UDID into other
+This fork is tvOS-only; UI tests run on an Apple TV simulator (`SMARTTUBE_TV_SIM`). The iPhone
+entry below is kept for upstream work only. Single source of truth for the iOS target simulator — don't copy this UDID into other
 docs, link here instead.
 
 | Property | Value |
@@ -40,9 +41,9 @@ it without more RAM.
 ## Commands
 
 - `just test-unit` — Swift Testing package tests, no simulator.
-- `just test-ui-legacy` — UI tests, 3 parallel workers. Temporary until WS3-T3.4 adds the
-  `Smoke`/`Live` test plans, at which point `just test-smoke`/`just test-ui` take over.
-- `just test-ui-one <SmartTubeUITests/Suite/testMethod>` — a single UI test.
+- `just test-ui` — tvOS UI tests (`SmartTubeTVUITests`), 3 parallel workers. Simulator name
+  comes from `SMARTTUBE_TV_SIM` (default `Apple TV 4K (4th generation)`).
+- `just test-ui-one <SmartTubeTVUITests/Suite/testMethod>` — a single UI test.
 - Device/app log capture during a test run: `docs/how-to/device-logs.md`.
 
 ## Known failure
