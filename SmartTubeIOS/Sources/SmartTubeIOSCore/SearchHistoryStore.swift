@@ -21,7 +21,7 @@ public actor SearchHistoryStore: UserDefaultsBackedStore {
     private static let maxEntries = 50
 
     private var entries: [SearchHistoryEntry] = []
-    let defaults: UserDefaults
+    var defaults: UserDefaults
 
     private init() {
         self.defaults = .standard
@@ -71,4 +71,10 @@ public actor SearchHistoryStore: UserDefaultsBackedStore {
 
     func encodedValue() -> [SearchHistoryEntry] { entries }
     func decodeValue(_ decoded: [SearchHistoryEntry]) { entries = decoded }
+    static var emptyValue: Value { [] }
+
+    /// Switches to `storage`'s profile and reloads from it.
+    public func activate(_ storage: ProfileStorage) {
+        switchStorage(to: storage.defaults)
+    }
 }

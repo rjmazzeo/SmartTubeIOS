@@ -36,14 +36,11 @@ public final class SettingsStore {
 
     private static let key = "smarttube_app_settings"
 
+    /// The active profile's UserDefaults; `.standard` (the signed-out profile) until a switch.
+    private var defaults: UserDefaults = .standard
+
     public init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
-            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data)
-        {
-            self.settings = decoded
-        } else {
-            self.settings = AppSettings()
-        }
+        self.settings = Self.load(from: .standard)
         // Reset settings to defaults when launched for UI testing so each test
         // suite starts from a clean, known state and prior runs cannot bleed in.
         if ProcessInfo.processInfo.arguments.contains("--uitesting-reset-settings") {
@@ -73,9 +70,23 @@ public final class SettingsStore {
         settings.hideMostRelevantSection
     }
 
+    /// Switches to `storage`'s profile and loads its settings. A profile with none saved
+    /// gets factory defaults (multi-account plan D6).
+    public func activate(_ storage: ProfileStorage) {
+        defaults = storage.defaults
+        settings = Self.load(from: defaults)
+    }
+
+    private static func load(from defaults: UserDefaults) -> AppSettings {
+        guard let data = defaults.data(forKey: key),
+            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data)
+        else { return AppSettings() }
+        return decoded
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(settings) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            defaults.set(data, forKey: Self.key)
         }
         iCloudSyncManager.shared.syncEnabled = settings.iCloudSyncEnabled
     }

@@ -38,7 +38,16 @@ public final class WatchLaterMembershipStore {
         videoIds = Set(defaults.stringArray(forKey: Self.defaultsKey) ?? [])
     }
 
-    private let defaults: UserDefaults
+    private var defaults: UserDefaults
+
+    /// Switches to `storage`'s profile and reloads from it. This session's saves belong to the
+    /// previous account's Watch Later, so they are dropped too.
+    public func activate(_ storage: ProfileStorage) {
+        defaults = storage.defaults
+        videoIds = Set(defaults.stringArray(forKey: Self.defaultsKey) ?? [])
+        savedAt = [:]
+        savedVideos = [:]
+    }
 
     public func contains(_ videoId: String) -> Bool {
         videoIds.contains(videoId)

@@ -70,10 +70,9 @@ public final class DownloadStore {
 
     public private(set) var entries: [DownloadedVideo] = []
 
-    private var downloadsDirectory: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SmartTubeDownloads")
-    }
+    /// The active profile's downloads directory; the signed-out profile's is the legacy
+    /// `Documents/SmartTubeDownloads`, so behaviour is unchanged until a profile switch.
+    private var downloadsDirectory = ProfileStorage(profile: .signedOut).downloadsDirectory
 
     private var manifestURL: URL {
         downloadsDirectory.appendingPathComponent("manifest.json")
@@ -84,6 +83,14 @@ public final class DownloadStore {
     }
 
     // MARK: - Public API
+
+    /// Switches to `storage`'s profile and reloads its manifest. Each profile sees only its
+    /// own downloads; files are never moved or deleted here.
+    public func activate(_ storage: ProfileStorage) {
+        downloadsDirectory = storage.downloadsDirectory
+        entries = []
+        loadManifest()
+    }
 
     /// The on-disk destination for a downloaded video.
     /// Percent-encodes the `videoId` to guarantee a 1-to-1 mapping between any

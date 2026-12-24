@@ -22,7 +22,7 @@ public actor LocalSubscriptionStore: UserDefaultsBackedStore {
     // MARK: - State
 
     private var channels: [String: LocalChannel] = [:]
-    let defaults: UserDefaults
+    var defaults: UserDefaults
 
     // MARK: - Init
 
@@ -89,6 +89,12 @@ public actor LocalSubscriptionStore: UserDefaultsBackedStore {
 
     func encodedValue() -> [String: LocalChannel] { channels }
     func decodeValue(_ decoded: [String: LocalChannel]) { channels = decoded }
+    static var emptyValue: Value { [:] }
+
+    /// Switches to `storage`'s profile and reloads from it.
+    public func activate(_ storage: ProfileStorage) {
+        switchStorage(to: storage.defaults)
+    }
 
     func afterPersist() {
         let value = channels

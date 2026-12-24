@@ -16,11 +16,20 @@ private let syncLog = Logger(subsystem: appSubsystem, category: "iCloudSync")
 
 // MARK: - SyncableStore keys
 
-public enum SyncableStore: String, Sendable {
+public enum SyncableStore: String, Sendable, CaseIterable {
     case subscriptions = "smarttube_subscriptions"
     case rssFeeds = "smarttube_rss_feeds"
     case videoState = "smarttube_video_state"
     case currentQueue = "smarttube_current_queue"
+
+    /// The raw value without the legacy `smarttube_` prefix; profile prefixes are added to it.
+    var keySuffix: String { String(rawValue.dropFirst(Self.legacyKeyPrefix.count)) }
+
+    /// The prefix of every raw value (and of the signed-out profile's keys).
+    static let legacyKeyPrefix = ProfileStorage(profile: .signedOut).iCloudKeyPrefix
+
+    /// iCloud key for this store under `prefix` (see `ProfileStorage.iCloudKeyPrefix`).
+    func key(prefix: String) -> String { prefix + keySuffix }
 }
 
 // MARK: - iCloudSyncManager
@@ -41,6 +50,18 @@ public actor iCloudSyncManager {
     // MARK: - Storage
 
     private let kvStore = NSUbiquitousKeyValueStore.default
+
+    /// Prefix of the active profile's keys. Starts as the signed-out (legacy) prefix, so keys
+    /// are unchanged until a profile switch.
+    private var keyPrefix = SyncableStore.legacyKeyPrefix
+
+    /// Switches pushes, pulls and external-change events to `storage`'s profile keys.
+    public func activate(_ storage: ProfileStorage) {
+        keyPrefix = storage.iCloudKeyPrefix
+    }
+
+    /// The key `store` is synced under for the active profile.
+    public func key(for store: SyncableStore) -> String { store.key(prefix: keyPrefix) }
 
     // MARK: - External change stream
 
@@ -84,7 +105,7 @@ public actor iCloudSyncManager {
         guard syncEnabled else { return }
         do {
             let data = try JSONEncoder().encode(value)
-            kvStore.set(data, forKey: store.rawValue)
+            kvStore.set(data, forKey: key(for: store))
         } catch {
             syncLog.error(
                 "[\(store.rawValue, privacy: .public)] push failed: \(error.localizedDescription, privacy: .public)")
@@ -96,7 +117,7 @@ public actor iCloudSyncManager {
     /// Reads and JSON-decodes a value from the iCloud KV store.
     /// Returns `nil` when the key is absent or decoding fails.
     public func pull<T: Codable & Sendable>(_ store: SyncableStore, as type: T.Type) -> T? {
-        guard let data = kvStore.data(forKey: store.rawValue) else { return nil }
+        guard let data = kvStore.data(forKey: key(for: store)) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
 
@@ -131,8 +152,9 @@ public actor iCloudSyncManager {
     }
 
     private func handleExternalChange(_ changedKeys: [String]) {
-        for key in changedKeys {
-            if let store = SyncableStore(rawValue: key) {
+        // Only the active profile's keys concern this device's stores.
+        for changed in changedKeys {
+            if let store = SyncableStore.allCases.first(where: { key(for: $0) == changed }) {
                 externalChangesContinuation.yield(store)
             }
         }

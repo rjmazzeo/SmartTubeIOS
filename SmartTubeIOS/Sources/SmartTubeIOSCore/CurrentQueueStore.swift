@@ -26,7 +26,7 @@ public actor CurrentQueueStore: UserDefaultsBackedStore {
     // MARK: - State
 
     public private(set) var videos: [Video] = []
-    let defaults: UserDefaults
+    var defaults: UserDefaults
 
     // MARK: - Init
 
@@ -129,6 +129,12 @@ public actor CurrentQueueStore: UserDefaultsBackedStore {
 
     func encodedValue() -> [Video] { videos }
     func decodeValue(_ decoded: [Video]) { videos = decoded }
+    static var emptyValue: Value { [] }
+
+    /// Switches to `storage`'s profile and reloads from it.
+    public func activate(_ storage: ProfileStorage) {
+        switchStorage(to: storage.defaults)
+    }
 
     func afterPersist() {
         let value = videos

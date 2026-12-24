@@ -25,7 +25,11 @@ protocol UserDefaultsBackedStore: Actor {
 
     /// The UserDefaults instance this store reads from and writes to.
     /// Use `.standard` in production and a suite-isolated instance in tests.
-    var defaults: UserDefaults { get }
+    /// Settable so the store can move to another profile's storage (`switchStorage(to:)`).
+    var defaults: UserDefaults { get set }
+
+    /// The in-memory value for a profile that has nothing stored yet.
+    static var emptyValue: Value { get }
 
     /// Returns the current in-memory value to encode and persist.
     func encodedValue() -> Value
@@ -49,6 +53,14 @@ extension UserDefaultsBackedStore {
             let decoded = try? JSONDecoder().decode(Value.self, from: data)
         else { return nil }
         return decoded
+    }
+
+    /// Moves the store to another profile's UserDefaults and reloads its value from there
+    /// (or `emptyValue` if that profile has nothing stored). Writes nothing: every mutation
+    /// is already persisted, and the new profile's data must not be pushed back to iCloud.
+    func switchStorage(to newDefaults: UserDefaults) {
+        defaults = newDefaults
+        decodeValue(Self.loadFrom(newDefaults) ?? Self.emptyValue)
     }
 
     /// Encodes the current in-memory value as JSON, writes it to UserDefaults,

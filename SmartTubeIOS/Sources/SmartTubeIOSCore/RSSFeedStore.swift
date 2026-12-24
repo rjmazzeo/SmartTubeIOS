@@ -19,20 +19,13 @@ public actor RSSFeedStore {
     // MARK: - State
 
     private var feeds: [UUID: RSSFeedInfo] = [:]
-    private let defaults: UserDefaults
+    private var defaults: UserDefaults
 
     // MARK: - Init
 
     private init() {
         self.defaults = .standard
-        if let data = UserDefaults.standard.data(forKey: Self.udKey),
-            let decoded = try? JSONDecoder().decode([String: RSSFeedInfo].self, from: data)
-        {
-            feeds = Dictionary(
-                uniqueKeysWithValues: decoded.compactMap { k, v in
-                    UUID(uuidString: k).map { ($0, v) }
-                })
-        }
+        feeds = Self.load(from: .standard)
     }
 
     /// Designated initializer for unit testing.
@@ -40,14 +33,24 @@ public actor RSSFeedStore {
     init(suiteName: String) {
         let ud = UserDefaults(suiteName: suiteName) ?? .standard
         self.defaults = ud
-        if let data = ud.data(forKey: Self.udKey),
+        feeds = Self.load(from: ud)
+    }
+
+    /// Switches to `storage`'s profile and reloads from it. Writes nothing, so the new
+    /// profile's feeds are not pushed back to iCloud.
+    public func activate(_ storage: ProfileStorage) {
+        defaults = storage.defaults
+        feeds = Self.load(from: defaults)
+    }
+
+    private static func load(from defaults: UserDefaults) -> [UUID: RSSFeedInfo] {
+        guard let data = defaults.data(forKey: udKey),
             let decoded = try? JSONDecoder().decode([String: RSSFeedInfo].self, from: data)
-        {
-            feeds = Dictionary(
-                uniqueKeysWithValues: decoded.compactMap { k, v in
-                    UUID(uuidString: k).map { ($0, v) }
-                })
-        }
+        else { return [:] }
+        return Dictionary(
+            uniqueKeysWithValues: decoded.compactMap { k, v in
+                UUID(uuidString: k).map { ($0, v) }
+            })
     }
 
     // MARK: - Public API

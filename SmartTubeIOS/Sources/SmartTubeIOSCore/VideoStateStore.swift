@@ -36,7 +36,7 @@ public actor VideoStateStore: UserDefaultsBackedStore {
     private static let maxEntries = 1_000
 
     private var states: [String: State] = [:]
-    let defaults: UserDefaults
+    var defaults: UserDefaults
 
     private init() {
         self.defaults = .standard
@@ -82,6 +82,12 @@ public actor VideoStateStore: UserDefaultsBackedStore {
 
     func encodedValue() -> [String: State] { states }
     func decodeValue(_ decoded: [String: State]) { states = decoded }
+    static var emptyValue: Value { [:] }
+
+    /// Switches to `storage`'s profile and reloads from it.
+    public func activate(_ storage: ProfileStorage) {
+        switchStorage(to: storage.defaults)
+    }
 
     func afterPersist() {
         let value = states

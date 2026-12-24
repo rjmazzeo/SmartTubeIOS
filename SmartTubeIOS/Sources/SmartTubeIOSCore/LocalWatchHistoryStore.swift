@@ -31,15 +31,24 @@ public final class LocalWatchHistoryStore {
     /// Most recent first, unique by video id.
     public private(set) var entries: [LocalWatchHistoryEntry] = []
 
-    private let defaults: UserDefaults
+    private var defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.defaultsKey),
+        entries = Self.load(from: defaults)
+    }
+
+    /// Switches to `storage`'s profile and reloads from it.
+    public func activate(_ storage: ProfileStorage) {
+        defaults = storage.defaults
+        entries = Self.load(from: defaults)
+    }
+
+    private static func load(from defaults: UserDefaults) -> [LocalWatchHistoryEntry] {
+        guard let data = defaults.data(forKey: defaultsKey),
             let decoded = try? JSONDecoder().decode([LocalWatchHistoryEntry].self, from: data)
-        {
-            entries = decoded
-        }
+        else { return [] }
+        return decoded
     }
 
     /// Records `video` as watched now, moving it to the front if already present and
