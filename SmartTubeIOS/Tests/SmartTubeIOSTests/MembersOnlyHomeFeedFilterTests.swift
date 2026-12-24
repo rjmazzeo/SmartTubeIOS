@@ -307,6 +307,60 @@ struct MembersOnlyHomeFeedFilterTests {
         #expect(group.videos.first(where: { $0.id == "featuredVideo9" })?.isFeatured == true)
     }
 
+    /// TVHTML5 shelf whose header carries the given badges, as YouTube returns for promoted shelves.
+    private func makeShelf(tiles: [[String: Any]], headerBadges: [[String: Any]]) -> [String: Any] {
+        [
+            "shelfRenderer": [
+                "headerRenderer": [
+                    "shelfHeaderRenderer": [
+                        "avatarLockup": [
+                            "avatarLockupRenderer": [
+                                "title": ["runs": [["text": "Get even more LISA content with YouTube Premium"]]],
+                                "badges": headerBadges,
+                            ]
+                        ]
+                    ]
+                ],
+                "content": ["horizontalListRenderer": ["items": tiles.map { ["tileRenderer": $0] }]],
+            ]
+        ]
+    }
+
+    @Test("A 'YouTube featured' shelf header marks every tile in that shelf as featured, and only that shelf")
+    func featuredShelfHeaderMarksTiles() async throws {
+        let featuredBadge: [String: Any] = [
+            "metadataBadgeRenderer": ["style": "BADGE_STYLE_TYPE_YPC_TRANSPARENT", "label": "YouTube featured"]
+        ]
+        let response: [String: Any] = [
+            "contents": [
+                "tvBrowseRenderer": [
+                    "content": [
+                        "tvSurfaceContentRenderer": [
+                            "content": [
+                                "sectionListRenderer": [
+                                    "contents": [
+                                        makeShelf(tiles: [makeTileRendererDict(videoId: "plain1")], headerBadges: []),
+                                        makeShelf(
+                                            tiles: [
+                                                makeTileRendererDict(videoId: "promo1"),
+                                                makeTileRendererDict(videoId: "promo2"),
+                                            ],
+                                            headerBadges: [featuredBadge]),
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        let group = try await api.parseVideoGroup(from: response, title: "Home")
+        let featured = Dictionary(uniqueKeysWithValues: group.videos.map { ($0.id, $0.isFeatured) })
+        #expect(featured["plain1"] == false)
+        #expect(featured["promo1"] == true)
+        #expect(featured["promo2"] == true)
+    }
+
     // MARK: - Non-member badge does not drop the tile
 
     @Test("Non-member badge icon type does NOT drop a regular tile")

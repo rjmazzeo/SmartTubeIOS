@@ -280,7 +280,11 @@ extension InnerTubeAPI {
                     {
                         nextPageToken = contToken
                     }
+                    let firstVideoIndex = videos.count
                     walk(r["content"] as Any, depth: depth + 1)
+                    if isFeaturedShelf(r) {
+                        for index in firstVideoIndex..<videos.count { videos[index].isFeatured = true }
+                    }
                     return
                 }
                 if let r = dict["horizontalListRenderer"] as? [String: Any] {
@@ -481,6 +485,26 @@ extension InnerTubeAPI {
 
     private func isFeaturedBadge(_ badge: [String: Any]?) -> Bool {
         ((badge?["metadataBadgeRenderer"] as? [String: Any])?["style"] as? String) == Self.featuredBadgeStyle
+    }
+
+    /// Badge styles that mark a whole TVHTML5 shelf as YouTube-promoted. The TV client puts
+    /// the "YouTube featured" badge on the shelf header, not on its tiles, and styles it
+    /// `BADGE_STYLE_TYPE_YPC_TRANSPARENT` (e.g. a "Get even more … with YouTube Premium" shelf).
+    /// Ordinary shelves ("Recommended", "Shorts", "Most relevant") carry no header badges.
+    static let featuredShelfBadgeStyles: Set<String> = [featuredBadgeStyle, "BADGE_STYLE_TYPE_YPC_TRANSPARENT"]
+
+    /// True when a `shelfRenderer`'s header carries a featured badge — every video in it is promoted.
+    func isFeaturedShelf(_ shelf: [String: Any]) -> Bool {
+        let lockup =
+            ((shelf["headerRenderer"] as? [String: Any])?["shelfHeaderRenderer"] as? [String: Any])?["avatarLockup"]
+            as? [String: Any]
+        let badges = (lockup?["avatarLockupRenderer"] as? [String: Any])?["badges"] as? [[String: Any]] ?? []
+        return badges.contains { badge in
+            guard let style = (badge["metadataBadgeRenderer"] as? [String: Any])?["style"] as? String else {
+                return false
+            }
+            return Self.featuredShelfBadgeStyles.contains(style)
+        }
     }
 
     /// Checks a tile's `tileMetadata.badges` and every `lineItemRenderer.badge` in its lines.

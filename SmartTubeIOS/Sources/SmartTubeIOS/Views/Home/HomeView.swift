@@ -432,10 +432,13 @@ public struct HomeView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 let hideShorts = store.settings.hideShorts
+                let hideFeatured = store.settings.hideFeaturedVideos
                 let regularVideos = homeVM.homeRegularVideos.filter {
-                    !store.settings.hideMostRelevantSection || !$0.isMostRelevant
+                    (!store.settings.hideMostRelevantSection || !$0.isMostRelevant)
+                        && (!hideFeatured || !$0.isFeatured)
                 }
-                let shortsVideos = hideShorts ? [] : homeVM.homeShortsVideos
+                let shortsVideos =
+                    hideShorts ? [] : homeVM.homeShortsVideos.filter { !hideFeatured || !$0.isFeatured }
                 // ShortsRowSection is placed OUTSIDE the ScrollView so it stays
                 // pinned at the top while the video grid scrolls beneath it.
                 VStack(spacing: 0) {
