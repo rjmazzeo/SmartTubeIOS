@@ -21,8 +21,9 @@ xcrun simctl launch <TV_SIM_UDID> com.rjmazzeo.smarttube.tv --uitesting-fake-acc
 
 ## With real accounts (Apple TV or simulator)
 
-1. Settings › Accounts & Channels › **Add Account**, enter the code at yt.be/activate with account A.
-2. Repeat with account B. B becomes active; A is listed with "Switch to this account".
+1. tvOS: the account item at the end of the top bar › **Add Account** (iOS: Settings › Accounts &
+   Channels › **Add Account**); enter the code at yt.be/activate with account A.
+2. Repeat with account B. B becomes active; A has its own tile (iOS: "Switch to this account").
 3. Check after each switch: Home/Subscriptions are the active account's, Settings values and History
    are per account, and (iOS) a playing video stops.
 4. Relaunch with 2+ accounts saved: tvOS shows "Who's watching?" with the last-used account focused.
@@ -33,7 +34,8 @@ xcrun simctl launch <TV_SIM_UDID> com.rjmazzeo.smarttube.tv --uitesting-fake-acc
 
 1. **Add Account** and enter the code at yt.be/activate signed in as the child (a parent may have to
    approve it in Family Link).
-2. In Settings › Accounts & Channels the child's section header reads "<name> · Child account".
+2. The child's tile in the account tab reads "Child account" (iOS: its section header in Settings ›
+   Accounts & Channels reads "<name> · Child account").
    The log shows `recordActiveAccountDetails() — account kind is now supervised`.
 3. Play an ordinary video: it plays, after `checkAccountPlaybackPermission <id>: allowed` in the log
    (category `InnerTube`). Play a video the child's settings don't allow (for example an

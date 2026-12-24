@@ -105,8 +105,11 @@ local data (ADR-0010, plan: `docs/superpowers/plans/2026-12-23-multi-account-pro
 - **Adding a store:** give it `activate(_ storage: ProfileStorage)` (actor stores on
   `UserDefaultsBackedStore` get `switchStorage(to:)`), call it from `ProfileSwitcher`, add its key to
   `ProfileStorage.userDataKeys`, and add an isolation test to `StoreProfileSwitchTests`.
-- **UI:** `AccountSwitcherView` (Settings › Accounts & Channels) on all platforms; tvOS also shows
-  `ProfilePickerView` ("Who's watching?") at launch when 2+ accounts are saved.
+- **UI:** on tvOS, the last item of the top bar is the active account (picture and name); its
+  `AccountsTabView` uses the launch picker's tiles (`AccountTilesRow`) to switch or add an account,
+  then lists the account's channels and the sign-out actions. `ProfilePickerView` ("Who's
+  watching?") also appears at launch when 2+ accounts are saved. iOS and macOS use
+  `AccountSwitcherView` in Settings › Accounts & Channels.
 
 ## Deep links
 

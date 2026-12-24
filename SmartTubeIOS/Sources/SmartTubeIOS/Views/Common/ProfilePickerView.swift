@@ -12,28 +12,16 @@ struct ProfilePickerView: View {
     @Environment(AuthService.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var showSignIn = false
-    @FocusState private var focusedTile: String?
-
-    private static let addTile = "add"
 
     var body: some View {
         VStack(spacing: 60) {
             Text("Who's watching?")
                 .font(.title)
                 .fontWeight(.semibold)
-            // Centered when the tiles fit; scrolls when there are more accounts than fit.
-            GeometryReader { geometry in
-                ScrollView(.horizontal) {
-                    tiles
-                        .frame(minWidth: geometry.size.width)
-                }
-                .scrollClipDisabled()
-            }
-            .frame(height: 420)
+            AccountTilesRow(showSignIn: $showSignIn, marksActiveAccount: false) { dismiss() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
-        .defaultFocus($focusedTile, auth.activeProfile.rawValue)
         .accessibilityIdentifier("profilePicker")
         .fullScreenCover(isPresented: $showSignIn) { SignInView() }
         // Any account becoming active (picked, or newly added) means the picker's job is done.
@@ -42,13 +30,47 @@ struct ProfilePickerView: View {
             dismiss()
         }
     }
+}
+
+// MARK: - AccountTilesRow  (tvOS)
+//
+// One tile per saved account plus "Add Account", shared by the launch picker and the
+// account tab. Choosing another account switches to it; choosing the active one calls
+// `onChooseActive`.
+
+struct AccountTilesRow: View {
+    @Environment(AuthService.self) private var auth
+    @Binding var showSignIn: Bool
+    /// The account tab marks the active account; the launch picker doesn't, as it's asking.
+    let marksActiveAccount: Bool
+    let onChooseActive: () -> Void
+    @FocusState private var focusedTile: String?
+
+    private static let addTile = "add"
+
+    var body: some View {
+        // Centered when the tiles fit; scrolls when there are more accounts than fit.
+        GeometryReader { geometry in
+            ScrollView(.horizontal) {
+                tiles
+                    .frame(minWidth: geometry.size.width)
+            }
+            .scrollClipDisabled()
+        }
+        .frame(height: 420)
+        .defaultFocus($focusedTile, auth.activeProfile.rawValue)
+    }
 
     private var tiles: some View {
         HStack(spacing: 48) {
             ForEach(auth.accounts) { account in
-                tile(name: account.name, avatarURL: account.avatarURL, symbol: nil) {
-                    if account.id == auth.activeProfile {
-                        dismiss()
+                let isActive = account.id == auth.activeProfile
+                ProfileTile(
+                    name: account.name, subtitle: subtitle(for: account, isActive: isActive),
+                    avatarURL: account.avatarURL, symbol: nil, isSelected: marksActiveAccount && isActive
+                ) {
+                    if isActive {
+                        onChooseActive()
                     } else {
                         Task { await auth.switchTo(account: account.id) }
                     }
@@ -56,7 +78,10 @@ struct ProfilePickerView: View {
                 .focused($focusedTile, equals: account.id.rawValue)
                 .accessibilityIdentifier("profilePicker.account.\(account.id.rawValue)")
             }
-            tile(name: String(localized: "Add Account", bundle: .module), avatarURL: nil, symbol: AppSymbol.personAdd) {
+            ProfileTile(
+                name: String(localized: "Add Account", bundle: .module), subtitle: nil,
+                avatarURL: nil, symbol: AppSymbol.personAdd, isSelected: false
+            ) {
                 showSignIn = true
             }
             .focused($focusedTile, equals: Self.addTile)
@@ -66,24 +91,59 @@ struct ProfilePickerView: View {
         .padding(.vertical, 40)
     }
 
-    private func tile(name: String, avatarURL: URL?, symbol: String?, action: @escaping () -> Void) -> some View {
+    private func subtitle(for account: SavedAccount, isActive: Bool) -> String? {
+        if account.kind.isChild { return String(localized: "Child account", bundle: .module) }
+        return marksActiveAccount && isActive ? String(localized: "Watching", bundle: .module) : nil
+    }
+}
+
+// MARK: - ProfileTile  (tvOS)
+
+/// A card with a round picture (or symbol) and a name, in the launch picker's style.
+struct ProfileTile: View {
+    let name: String
+    let subtitle: String?
+    let avatarURL: URL?
+    let symbol: String?
+    let isSelected: Bool
+    var size: CGFloat = 200
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             VStack(spacing: 20) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 90))
-                        .frame(width: 200, height: 200)
-                } else {
-                    AccountAvatarView(url: avatarURL, size: 200)
+                Group {
+                    if let symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: size * 0.45))
+                            .frame(width: size, height: size)
+                    } else {
+                        AccountAvatarView(url: avatarURL, size: size)
+                    }
                 }
-                Text(name)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .frame(width: 240)
+                .overlay(alignment: .bottomTrailing) {
+                    if isSelected {
+                        Image(systemName: AppSymbol.checkmarkCircleFill)
+                            .font(.system(size: size * 0.22))
+                            .symbolRenderingMode(.multicolor)
+                            .accessibilityHidden(true)
+                    }
+                }
+                VStack(spacing: 4) {
+                    Text(name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(subtitle ?? " ")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(width: size + 40)
             }
             .padding(24)
         }
         .buttonStyle(.card)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

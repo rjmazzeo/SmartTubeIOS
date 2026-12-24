@@ -397,8 +397,14 @@ struct MainTabView: View {
 
 #if os(tvOS)
 struct MainTVTabView: View {
+    /// The app sections, then the account tab at the trailing end of the top bar.
+    enum TVTab: Hashable {
+        case section(AppSection)
+        case account
+    }
+
     @State private var searchVM = SearchViewModel()
-    @State private var selectedTab: AppSection = .home
+    @State private var selectedTab: TVTab = .section(.home)
     @Environment(\.innerTubeAPI) private var api
 
     var body: some View {
@@ -408,12 +414,16 @@ struct MainTVTabView: View {
                     .tabItem {
                         Label(section.rawValue, systemImage: section.icon)
                     }
-                    .tag(section)
+                    .tag(TVTab.section(section))
             }
+            AccountsTabView()
+                .tabItem { AccountTabLabel() }
+                .tag(TVTab.account)
+                .accessibilityIdentifier("tab.account")
         }
         .environment(searchVM)
         .onReceive(NotificationCenter.default.publisher(for: .activeChannelDidChange)) { _ in
-            selectedTab = .home
+            selectedTab = .section(.home)
         }
     }
 }

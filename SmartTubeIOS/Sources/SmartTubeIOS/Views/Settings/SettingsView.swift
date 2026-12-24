@@ -124,6 +124,9 @@ public struct SettingsView: View {
                     .clipShape(Circle())
                     Text(auth.accountName ?? "Unknown")
                 }
+                #if os(tvOS)
+                // Switching, adding and signing out live in the account tab at the end of the top bar.
+                #else
                 NavigationLink {
                     AccountSwitcherView()
                 } label: {
@@ -131,6 +134,7 @@ public struct SettingsView: View {
                 }
                 .accessibilityIdentifier("settings.channelLink")
                 Button("Sign Out", role: .destructive) { auth.signOut() }
+                #endif
             } else {
                 Button("Sign in with Google") { showSignIn = true }
                     .accessibilityIdentifier("settings.signInButton")
