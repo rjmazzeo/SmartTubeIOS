@@ -17,6 +17,7 @@ public enum ProfileBootstrap {
         let migrated = defaults.bool(forKey: ProfileMigration.completedKey)
         let profile = migrated ? AccountRegistry.storedActiveProfile(in: defaults) : .signedOut
         let storage = ProfileStorage(profile: profile)
+        ActiveProfile.shared.setKind(AccountRegistry.storedKind(of: profile, in: defaults))
         ActiveProfile.shared.activate(storage)
         return storage
     }

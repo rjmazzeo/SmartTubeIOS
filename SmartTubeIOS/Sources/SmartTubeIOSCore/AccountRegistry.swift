@@ -54,6 +54,14 @@ public actor AccountRegistry {
         return state.activeProfile
     }
 
+    /// The saved kind of `profile`, read synchronously at launch; `.standard` if unknown.
+    public nonisolated static func storedKind(of profile: ProfileID, in defaults: UserDefaults) -> AccountKind {
+        guard let data = defaults.data(forKey: defaultsKey),
+            let state = try? JSONDecoder().decode(State.self, from: data)
+        else { return .standard }
+        return state.accounts.first { $0.id == profile }?.kind ?? .standard
+    }
+
     // MARK: - Reads
 
     /// Saved profiles in the order they were added.

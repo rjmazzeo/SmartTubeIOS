@@ -73,7 +73,8 @@ extension AuthService {
             accountAvatarURL = channel.avatarURL
         }
         saveToKeychain()
-        await recordActiveAccountDetails()
+        // The account's own entry says whether it's a Family Link child.
+        await recordActiveAccountDetails(kind: AccountKind.isSupervised(accountItem: item) ? .supervised : .standard)
     }
 
     /// Walk Android's AccountsList JSON path:

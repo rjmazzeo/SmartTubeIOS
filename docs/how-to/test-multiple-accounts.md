@@ -29,6 +29,17 @@ xcrun simctl launch <TV_SIM_UDID> com.rjmazzeo.smarttube.tv --uitesting-fake-acc
 5. **Sign Out of <account>** removes it and switches to the next one; its local data stays on the
    device and returns if it signs in again.
 
+## Child (Family Link) accounts
+
+1. **Add Account** and enter the code at yt.be/activate signed in as the child (a parent may have to
+   approve it in Family Link).
+2. In Settings › Accounts & Channels the child's section header reads "<name> · Child account".
+   The log shows `recordActiveAccountDetails() — account kind is now supervised`.
+3. Play an ordinary video: it plays, after `checkAccountPlaybackPermission <id>: allowed` in the log
+   (category `InnerTube`). Play a video the child's settings don't allow (for example an
+   age-restricted one): the player shows YouTube's reason instead of playing.
+4. Go offline and play a video: it doesn't play (the check fails closed).
+
 ## Migration of an existing install
 
 Install a build from before multi-account support, sign in, then install the new build. On first

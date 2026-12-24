@@ -82,8 +82,12 @@ local data (ADR-0010, plan: `docs/superpowers/plans/2026-12-23-multi-account-pro
 
 - **Identity:** `ProfileID` is the account's Gaia ID (tokeninfo `sub`); `.signedOut` is the profile
   used with no account and keeps the legacy app-wide storage. `AccountRegistry` (UserDefaults,
-  non-secret) lists the saved `SavedAccount`s and the active one; `AccountKind` already models
-  supervised accounts and kid profiles (not produced yet, plan Phases 8–9).
+  non-secret) lists the saved `SavedAccount`s and the active one. `AccountKind.supervised` marks a
+  Family Link child, detected from `accounts_list`; `.kidProfile` isn't produced (plan, Phase 9 spike).
+- **Child accounts:** YouTube applies a child's restrictions only to requests made as the child, and
+  most of the playback pipeline is unauthenticated. So for a child profile the player first asks
+  YouTube, as the account, whether the video may play (`checkAccountPlaybackPermission`,
+  `PlaybackViewModel+ChildCheck.swift`) and fails closed.
 - **Storage:** `ProfileStorage` is the one place that maps a profile to its UserDefaults suite,
   downloads directory, iCloud key prefix and Keychain item prefix. `TokenManager(profile:)` keeps
   each account's tokens, SAPISID, Brand Account and saved web cookies apart.

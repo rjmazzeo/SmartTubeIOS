@@ -1,6 +1,6 @@
 # Multi-account profiles — implementation plan
 
-Date: 2026-12-23 · Status: in progress — Phases 1–7 and 10 (docs) done; child accounts (8–9) pending (branch `feat/multi-account-profiles`)
+Date: 2026-12-23 · Status: in progress — Phases 1–8 and 10 (docs) done; kid profiles (9) blocked (branch `feat/multi-account-profiles`)
 
 **Platform priority:** tvOS first, iOS second. macOS Catalyst only has to keep building (no
 Catalyst-specific UI or testing). The Share/Safari extensions and the Download widget are out of scope.
@@ -226,8 +226,8 @@ queued, not interleaved.
 | 5. tvOS UI | "Who's watching?" launch picker, `AccountSwitcherView` in tvOS Settings (focus-driven), `.activeProfileDidChange` listeners. | `just build-tvos`; tvOS smoke UI test with `--uitesting-fake-accounts=2`: picker appears and focuses last-used, Settings lists 2 accounts; manual check on Apple TV with two real accounts. **First usable release.** |
 | 6. iOS web session isolation | Spike: `WKWebsiteDataStore(forIdentifier:)` with the TOS player and `__Secure-YT_TVFAS`, then `WebSessionStore.current` adopted by all five WebKit users, lint rule, WebKit cookie migration step. | `just build`; manual: TOS player plays as A, switch → B's identity (like state, history). |
 | 7. iOS UI | `AccountSwitcherView` in iOS Settings, avatar quick-switch menu, Spotlight re-index on switch. | iOS smoke UI test with `--uitesting-fake-accounts=2`. *As built: iOS uses the same Settings switcher; playback stops before a switch and the tab view is rebuilt per account. The avatar quick-switch menu was not built: the iOS UI has no avatar to attach it to.* |
-| 8. Supervised Google accounts | Spike: device-code sign-in with a Family Link account (are the scopes granted, does a parent approval step appear, does `accounts_list`/tokeninfo identify it as supervised, does the SAPISID exchange work). Then detect the account as `.supervised`, hide unavailable features (comments, uploads, Brand Accounts), and apply the **no-anonymous-fallback** policy (below). | Manual check with a real Family Link account on Apple TV; unit tests for detection parsing and the policy. |
-| 9. Kid profiles | Spike: capture how the YouTube TV app lists and activates a parent's kid profiles (InnerTube endpoint, client name such as a kids TV client, and the header or context field carrying the kid identity). Then: `ProfileID` = `<parentGaia>.kid.<kidId>`, list kid profiles under the parent in the switcher and tvOS picker, and route requests through the kid identity. The kid shares the parent's tokens but has its own local data (D3). Removing the parent removes its kids. | Manual check on Apple TV with a parent that has one kid profile; unit tests for parsing and parent-removal cascade. |
+| 8. Supervised Google accounts | Spike: device-code sign-in with a Family Link account (are the scopes granted, does a parent approval step appear, does `accounts_list`/tokeninfo identify it as supervised, does the SAPISID exchange work). Then detect the account as `.supervised`, hide unavailable features (comments, uploads, Brand Accounts), and apply the **no-anonymous-fallback** policy (below). | Manual check with a real Family Link account on Apple TV; unit tests for detection parsing and the policy. *As built: see "Phase 8 as built" below.* |
+| 9. Kid profiles | Spike: capture how the YouTube TV app lists and activates a parent's kid profiles (InnerTube endpoint, client name such as a kids TV client, and the header or context field carrying the kid identity). Then: `ProfileID` = `<parentGaia>.kid.<kidId>`, list kid profiles under the parent in the switcher and tvOS picker, and route requests through the kid identity. The kid shares the parent's tokens but has its own local data (D3). Removing the parent removes its kids. | Manual check on Apple TV with a parent that has one kid profile; unit tests for parsing and parent-removal cascade. *Blocked: see "Phase 9 spike" below.* |
 | 10. Docs | `docs/architecture.md` auth/profile section, `CONTEXT.md` glossary (Profile, SavedAccount, Brand Account, supervised account, kid profile), how-to for testing with 2 accounts. | Docs reviewed. |
 
 Until Phase 6 ships, an iOS build that switches accounts could reuse the previous account's WebKit
@@ -246,6 +246,39 @@ would bypass the child's restrictions. For `.supervised` and `.kidProfile` profi
 - skip RSS feeds, local subscriptions fetched anonymously, and unauthenticated search, or route them through the
   authenticated client;
 - SponsorBlock and DeArrow are unaffected (they only change what's shown, not which content is reachable).
+
+### Phase 9 spike (2026-12-23)
+
+Run on the tvOS simulator with a parent account that has a Family Link child:
+
+- `accounts_list` (TVHTML5, Bearer) lists the child only with `accountReadMask.returnFamilyChildAccounts: true`.
+  The child's item has `allowedAccesses: ["KIDS_ALLOWED_ACCESS_BROADER_YT"]` and, in
+  `selectActiveIdentityEndpoint.supportedTokens`, an `accountStateToken` whose
+  `registeredGaiaServices` contains `REGISTERED_GAIA_SERVICES_IS_UNICORN_CHILD_ACCOUNT`, a
+  `datasyncIdToken` (`<child>||<parent>`) and a `ulpIdToken` (`ulpId`, `parentId`). So the "kid" is a
+  Family Link child with its own Gaia ID, not a separate kind of profile.
+- The parent's token can't act as the child: `X-Goog-Pageid: <child>` → 401, `context.user.onBehalfOfUser`
+  → 400, `X-Goog-Pageid: <datasyncId>` → ignored (parent still selected). The YouTube TV app must get a
+  child credential some other way, which needs a capture of its traffic.
+- Until then, a child is added by signing in with the child's own Google account (Phase 8).
+
+### Phase 8 as built (the "blunt" approach)
+
+The primary player request (iOS client) is unauthenticated too, not just the fallbacks, so dropping
+fallbacks wouldn't protect a child. Instead, for a child profile `PlaybackViewModel.loadAsync` first
+calls `InnerTubeAPI.checkAccountPlaybackPermission` — a TVHTML5 `/player` request with the account's
+Bearer token and without `racyCheckOk`/`contentCheckOk` — and plays only if `playabilityStatus` is `OK`.
+A refusal shows YouTube's reason; a failed check (offline, no token) shows an error: fail closed. The
+frozen fallback file is untouched. Checked live: ordinary videos → allowed, a missing video → blocked.
+
+- Detection: `AccountKind.isSupervised(accountItem:)` on the account's own `accounts_list` item, at
+  every user-info fetch; stored in the registry and in `ActiveProfile.shared.kind` (set at launch by
+  `ProfileBootstrap` and on every switch).
+- Not done: hiding comments/uploads/Brand Accounts for children (YouTube refuses them server-side),
+  and RSS/anonymous search (they only show titles; playback is still checked). iOS plays through
+  YouTube's web player in the child's own web session, so YouTube applies the restrictions there.
+- Still to verify: sign-in with the child's own account through the device code (parent approval)
+  and that its own `accounts_list` item carries the markers above.
 
 **Ordering:** Phases 8 and 9 depend only on Phases 1–5, so they can follow the tvOS release
 without waiting for the iOS phases (6–7). Each phase starts with a spike because Google's

@@ -381,6 +381,8 @@ extension PlaybackViewModel {
         playerLog.notice(
             "[loadAsync] start id=\(video.id) title=\(video.title) player.rate=\(self.player.rate) timeControlStatus=\(self.player.timeControlStatus.rawValue)"
         )
+        // Child profiles: YouTube approves the video for the account before any stream fetch.
+        guard await childAccountMayPlay(video) else { return }
 
         #if canImport(UIKit)
         // Seed the lock-screen Now Playing widget BEFORE the ~10 s network phase so

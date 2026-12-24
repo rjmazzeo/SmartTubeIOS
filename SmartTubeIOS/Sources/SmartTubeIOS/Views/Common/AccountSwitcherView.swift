@@ -25,7 +25,10 @@ struct AccountSwitcherView: View {
                         inactiveAccountRow(account)
                     }
                 } header: {
-                    Text(account.name.isEmpty ? String(localized: "Google Account", bundle: .module) : account.name)
+                    let name =
+                        account.name.isEmpty ? String(localized: "Google Account", bundle: .module) : account.name
+                    // YouTube approves each video for a child account before it plays.
+                    Text(account.kind.isChild ? String(localized: "\(name) · Child account", bundle: .module) : name)
                 }
             }
             if auth.accounts.isEmpty, auth.isSignedIn {

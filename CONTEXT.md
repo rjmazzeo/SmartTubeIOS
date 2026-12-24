@@ -63,9 +63,11 @@ Naming a new module after a concept not listed here requires adding the term in 
 - **Brand Account / channel** — a YouTube channel owned by a Google account other than its primary
   channel; selected with `X-Goog-Pageid` under the same tokens. Switching channel ≠ switching account.
 - **Supervised account** — a child's own Google account managed with Family Link (YouTube's
-  "supervised experience"); restrictions are enforced by YouTube on authenticated requests only.
-- **Kid profile** — a child profile reached through a parent's session (the TV app's "Add a kid");
-  shares the parent's tokens, has its own local data.
+  "supervised experience"); restrictions are enforced by YouTube on authenticated requests only, so
+  the app has YouTube approve each video for the account before playing it. Shown as "Child account".
+- **Kid profile** — a child reached through a parent's session (the TV app's "Add a kid"). The
+  spike found these are Family Link children with their own Gaia ID that the parent's token can't
+  act as; not supported yet — sign the child in with their own account instead.
 
 ## Architecture vocabulary
 

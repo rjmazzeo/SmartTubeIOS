@@ -46,9 +46,9 @@ public struct ProfileID: Hashable, Codable, Sendable, RawRepresentable, CustomSt
 
 // MARK: - AccountKind
 
-/// What sort of account a saved profile is. Only `.standard` is produced until child
-/// accounts land (plan Phases 8–9); the other cases exist now so storage, migration and the
-/// switcher are built around them from the start.
+/// What sort of account a saved profile is. `.supervised` is detected from `accounts_list`
+/// (`AccountKind.isSupervised(accountItem:)`). `.kidProfile` isn't produced yet: a child
+/// listed under a parent can't be used through the parent's token (plan, Phase 9 spike).
 public enum AccountKind: Codable, Sendable, Hashable {
     case standard
     /// A Family Link child signed in with their own Google account.
@@ -194,6 +194,16 @@ public final class ActiveProfile: Sendable {
     }
 
     public var current: ProfileStorage { state.withLock { $0 } }
+
+    private let kindState = OSAllocatedUnfairLock(initialState: AccountKind.standard)
+
+    /// The active profile's kind. The player reads it to decide whether YouTube must approve
+    /// each video for the account first (`AccountKind.isChild`).
+    public var kind: AccountKind { kindState.withLock { $0 } }
+
+    public func setKind(_ kind: AccountKind) {
+        kindState.withLock { $0 = kind }
+    }
 
     /// Makes `storage` the active profile and posts `activeProfileDidChange` if it changed.
     public func activate(_ storage: ProfileStorage, notificationCenter: NotificationCenter = .default) {

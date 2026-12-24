@@ -134,6 +134,8 @@ extension AuthService {
 
         await registry.setActive(profile)
         await refreshAccounts()
+        // Before the stores switch, so the player checks a child's first video.
+        ActiveProfile.shared.setKind(await registry.account(for: profile)?.kind ?? .standard)
         await profileSwitcher.activate(ProfileStorage(profile: profile))
 
         if isSignedIn {
@@ -181,8 +183,13 @@ extension AuthService {
 
     /// Records the active account's name, avatar and channel in the registry so the
     /// switcher can show accounts that aren't active.
-    func recordActiveAccountDetails() async {
+    func recordActiveAccountDetails(kind: AccountKind? = nil) async {
         guard !activeProfile.isSignedOut, var account = await registry.account(for: activeProfile) else { return }
+        if let kind, kind != account.kind {
+            authLog.notice("recordActiveAccountDetails() — account kind is now \(String(describing: kind))")
+            account.kind = kind
+            ActiveProfile.shared.setKind(kind)
+        }
         let primary = channels.first(where: \.isPrimary)
         account.name = primary?.name ?? accountName ?? account.name
         account.avatarURL = primary?.avatarURL ?? accountAvatarURL ?? account.avatarURL
