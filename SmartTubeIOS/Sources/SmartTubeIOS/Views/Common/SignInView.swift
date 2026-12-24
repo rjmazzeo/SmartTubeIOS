@@ -59,6 +59,10 @@ public struct SignInView: View {
         .onChange(of: auth.isSignedIn) { _, signedIn in
             if signedIn { dismiss() }
         }
+        // Adding an account while signed in: isSignedIn stays true, the active profile changes.
+        .onChange(of: auth.activeProfile) { _, _ in
+            if auth.isSignedIn { dismiss() }
+        }
         #endif
     }
 
@@ -95,6 +99,10 @@ public struct SignInView: View {
         .task { await auth.beginSignIn() }
         .onChange(of: auth.isSignedIn) { _, signedIn in
             if signedIn { dismiss() }
+        }
+        // Adding an account while signed in: isSignedIn stays true, the active profile changes.
+        .onChange(of: auth.activeProfile) { _, _ in
+            if auth.isSignedIn { dismiss() }
         }
     }
 

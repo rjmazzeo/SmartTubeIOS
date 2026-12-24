@@ -165,6 +165,9 @@ enum AppSymbol {
     static let personRectangle = "person.crop.rectangle"
     static let personCircleQuestion = "person.crop.circle.badge.questionmark"
     static let personCircleWarning = "person.crop.circle.badge.exclamationmark"
+    static let personFill = "person.fill"
+    static let personAdd = "person.crop.circle.badge.plus"
+    static let signOut = "rectangle.portrait.and.arrow.right"
 
     // MARK: - Content
     static let stackLayers = "square.stack"

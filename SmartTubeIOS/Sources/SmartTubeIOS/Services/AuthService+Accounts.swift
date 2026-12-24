@@ -20,6 +20,10 @@ extension AuthService {
     /// Not called from `init` so tests that create an AuthService never touch the network.
     public func startProfileServices(settingsStore: SettingsStore) async {
         profileSwitcher.settingsStore = settingsStore
+        // UI tests seeded fake accounts in init; leave the real registry alone.
+        guard !ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix(Self.fakeAccountsArgument) }) else {
+            return
+        }
         await migrateIfNeeded()
         await refreshAccounts()
     }
@@ -171,6 +175,7 @@ extension AuthService {
 
     func refreshAccounts() async {
         accounts = await registry.accounts
+        hasLoadedAccounts = true
     }
 
     /// Records the active account's name, avatar and channel in the registry so the

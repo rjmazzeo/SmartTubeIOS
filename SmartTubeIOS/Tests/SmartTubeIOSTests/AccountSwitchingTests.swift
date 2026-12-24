@@ -184,3 +184,22 @@ struct AccountSwitchingTests {
         await cleanUp(auth)
     }
 }
+
+@Suite("Profile picker launch policy")
+struct ProfilePickerLaunchPolicyTests {
+
+    @Test("appears only when two or more accounts are saved")
+    func needsTwoAccounts() {
+        #expect(!ProfilePickerLaunchPolicy.shouldShow(accountCount: 0, arguments: []))
+        #expect(!ProfilePickerLaunchPolicy.shouldShow(accountCount: 1, arguments: []))
+        #expect(ProfilePickerLaunchPolicy.shouldShow(accountCount: 2, arguments: []))
+    }
+
+    @Test("stays out of UI tests unless they opt in")
+    func uiTestsOptIn() {
+        #expect(!ProfilePickerLaunchPolicy.shouldShow(accountCount: 3, arguments: ["--uitesting-signed-in"]))
+        #expect(
+            ProfilePickerLaunchPolicy.shouldShow(
+                accountCount: 3, arguments: ["--uitesting-fake-accounts=3", "--uitesting-profile-picker"]))
+    }
+}

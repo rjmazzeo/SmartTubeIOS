@@ -42,6 +42,20 @@ public final class AuthService {
     public internal(set) var accounts: [SavedAccount] = []
     /// The profile the app is running as; `.signedOut` when no account is active.
     public internal(set) var activeProfile: ProfileID
+    /// True once `accounts` has been loaded at launch, so the tvOS profile picker can decide
+    /// once whether to appear.
+    public internal(set) var hasLoadedAccounts = false
+
+    /// Whether this platform lets the user add and switch Google accounts. iOS waits until its
+    /// WKWebView player keeps a separate cookie store per account (plan Phase 6); until then a
+    /// switch could leave the player signed in as the previous account.
+    public static var supportsMultipleAccounts: Bool {
+        #if os(tvOS)
+        true
+        #else
+        false
+        #endif
+    }
     public var error: Error?
 
     /// Non-nil while waiting for the user to enter the code at youtube.com/activate.
@@ -123,6 +137,16 @@ public final class AuthService {
         if ProcessInfo.processInfo.arguments.contains("--uitesting-signed-in") {
             isSignedIn = true
         }
+        // UI-testing override: N fake saved accounts (in memory only, never persisted) so the
+        // account switcher and the tvOS profile picker can be exercised without signing in.
+        if let arg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(Self.fakeAccountsArgument) }),
+            let count = Int(arg.dropFirst(Self.fakeAccountsArgument.count))
+        {
+            accounts = (1...max(count, 1)).map {
+                SavedAccount(id: ProfileID(rawValue: "fake-\($0)"), name: "Test User \($0)")
+            }
+            hasLoadedAccounts = true
+        }
         // If already signed in but no account info (e.g. stored before the
         // fetchUserInfo fix), refresh it silently in the background.
         if isSignedIn && accountName == nil {
@@ -146,6 +170,8 @@ public final class AuthService {
             }
         }
     }
+
+    static let fakeAccountsArgument = "--uitesting-fake-accounts="
 
     // MARK: - Public API
 

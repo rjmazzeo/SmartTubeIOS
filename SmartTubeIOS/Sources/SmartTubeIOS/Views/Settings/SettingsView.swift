@@ -125,9 +125,13 @@ public struct SettingsView: View {
                     Text(auth.accountName ?? "Unknown")
                 }
                 NavigationLink {
-                    ChannelSwitcherView()
+                    AccountSwitcherView()
                 } label: {
-                    LabeledContent("Channel", value: auth.activeChannel?.name ?? "")
+                    if AuthService.supportsMultipleAccounts {
+                        LabeledContent("Accounts & Channels", value: auth.activeChannel?.name ?? "")
+                    } else {
+                        LabeledContent("Channel", value: auth.activeChannel?.name ?? "")
+                    }
                 }
                 .accessibilityIdentifier("settings.channelLink")
                 Button("Sign Out", role: .destructive) { auth.signOut() }

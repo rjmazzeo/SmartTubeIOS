@@ -22,6 +22,10 @@ public struct RootView: View {
     @State private var cardDownloadAlertItem: DownloadAlertItem?
     @State private var isLandscapeLayout = false
     @State private var blocklistService = ChannelBlocklistService.shared
+    #if os(tvOS)
+    /// "Who's watching?" picker, decided once when the saved accounts first load.
+    @State private var showProfilePicker = false
+    #endif
     @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
@@ -49,7 +53,10 @@ public struct RootView: View {
         #endif
         Group {
             #if os(tvOS)
+            // A new identity per account: tabs, navigation and search state never carry over
+            // from the previous account after a switch.
             MainTVTabView()
+                .id(auth.activeProfile)
             #elseif os(macOS)
             MainSidebarView()
             #else
@@ -105,6 +112,13 @@ public struct RootView: View {
         } message: { item in
             Text(item.message)
         }
+        #endif
+        #if os(tvOS)
+        .onChange(of: auth.hasLoadedAccounts, initial: true) { _, loaded in
+            guard loaded else { return }
+            showProfilePicker = ProfilePickerLaunchPolicy.shouldShow(accountCount: auth.accounts.count)
+        }
+        .fullScreenCover(isPresented: $showProfilePicker) { ProfilePickerView() }
         #endif
         .sheet(isPresented: .constant(!auth.isSignedIn && requiresAuth)) {
             // Sign-in prompt is shown as a dismissible sheet so users
