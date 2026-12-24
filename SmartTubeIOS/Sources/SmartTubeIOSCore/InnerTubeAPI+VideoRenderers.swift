@@ -251,9 +251,11 @@ extension InnerTubeAPI {
                             if renderer != nil {
                                 shelfRendererIndex += 1
                             }
-                            let horizontalItems = (renderer?["content"] as? [String: Any])?["horizontalListRenderer"] as? [String: Any]
+                            let horizontalItems =
+                                (renderer?["content"] as? [String: Any])?["horizontalListRenderer"] as? [String: Any]
                             let items = horizontalItems?["items"] as? [[String: Any]]
-                            let isMostRelevant = shelfRendererIndex == 1
+                            let isMostRelevant =
+                                shelfRendererIndex == 1
                                 && items?.count != 3
                                 && items?.allSatisfy { $0["tileRenderer"] is [String: Any] } == true
                             let firstVideoIndex = videos.count
@@ -468,6 +470,31 @@ extension InnerTubeAPI {
             }
         }
         return false
+    }
+
+    // MARK: - Featured (YouTube-promoted) detection
+    //
+    // YouTube marks content it promotes into Home/recommendations with a
+    // `metadataBadgeRenderer` whose style is `BADGE_STYLE_TYPE_PROMOTED` (label
+    // "YouTube featured"). Match on the style, not the label — the label is localized.
+    static let featuredBadgeStyle = "BADGE_STYLE_TYPE_PROMOTED"
+
+    private func isFeaturedBadge(_ badge: [String: Any]?) -> Bool {
+        ((badge?["metadataBadgeRenderer"] as? [String: Any])?["style"] as? String) == Self.featuredBadgeStyle
+    }
+
+    /// Checks a tile's `tileMetadata.badges` and every `lineItemRenderer.badge` in its lines.
+    private func isFeaturedTile(metadata: [String: Any]?) -> Bool {
+        if (metadata?["badges"] as? [[String: Any]])?.contains(where: { isFeaturedBadge($0) }) == true {
+            return true
+        }
+        guard let lines = metadata?["lines"] as? [[String: Any]] else { return false }
+        return lines.contains { line in
+            let items = (line["lineRenderer"] as? [String: Any])?["items"] as? [[String: Any]] ?? []
+            return items.contains { item in
+                isFeaturedBadge((item["lineItemRenderer"] as? [String: Any])?["badge"] as? [String: Any])
+            }
+        }
     }
 
     // MARK: – TVHTML5 tileRenderer parser (Android TileItem methodology)
@@ -723,7 +750,8 @@ extension InnerTubeAPI {
                         let text = (lineItem["text"] as? [String: Any]).flatMap { extractText($0) }
                         // Some tile responses encode the line item as a badge instead of text.
                         // Its label is a plain string, which extractText does not handle.
-                        let badgeLabel = ((lineItem["badge"] as? [String: Any])?["metadataBadgeRenderer"]
+                        let badgeLabel =
+                            ((lineItem["badge"] as? [String: Any])?["metadataBadgeRenderer"]
                             as? [String: Any])?["label"] as? String
                         guard let str = text ?? badgeLabel else { continue }
                         if str.lowercased().contains("members only") { return true }
@@ -737,7 +765,7 @@ extension InnerTubeAPI {
             return nil
         }
 
-        return Video(
+        var video = Video(
             id: videoId,
             title: title,
             channelTitle: channelTitle,
@@ -770,6 +798,8 @@ extension InnerTubeAPI {
             setVideoId: setVideoId,
             badges: []
         )
+        video.isFeatured = isFeaturedTile(metadata: tileMetadata)
+        return video
     }
 
     /// Depth-limited search for a playlist-entry token (`playlistSetVideoId` or `setVideoId`)
@@ -1119,7 +1149,7 @@ extension InnerTubeAPI {
         let _ptv = publishedTimeText ?? "nil"
         tubeLog.notice("videoRenderer id=\(videoId, privacy: .public) publishedTimeText='\(_ptv, privacy: .public)'")
 
-        return Video(
+        var video = Video(
             id: videoId,
             title: title,
             channelTitle: channelTitle,
@@ -1137,6 +1167,8 @@ extension InnerTubeAPI {
             dontLikeToken: feedbackTokens["DISLIKE"],
             hideChannelToken: feedbackTokens["BLOCK_CHANNEL"]
         )
+        video.isFeatured = (r["badges"] as? [[String: Any]])?.contains { isFeaturedBadge($0) } ?? false
+        return video
     }
 
     // MARK: – WEB playlistVideoRenderer parser (BUG-012 fix)

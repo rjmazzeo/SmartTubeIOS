@@ -10026,6 +10026,9 @@
     "Hide Watched Videos" : {
 
     },
+    "Hide YouTube Featured Videos" : {
+
+    },
     "Hides videos from channels on the community-maintained AiSList (github.com/Override92/AiSList, CC BY-NC 4.0). Suspected channels come from its lower-confidence warnlist. Lists update daily. Blocked Channels are the ones you chose with “Don’t Recommend Channel”." : {
 
     },

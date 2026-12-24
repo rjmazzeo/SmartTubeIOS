@@ -138,6 +138,9 @@ struct MembersOnlyHomeFeedFilterTests {
         #expect(
             group.videos.contains(where: { $0.id == "regularVideo1" }),
             "A regular tile must be included in the home feed")
+        #expect(
+            group.videos.first(where: { $0.id == "regularVideo1" })?.isFeatured == false,
+            "A tile without a promoted badge is not featured")
     }
 
     // MARK: - Signal 1: thumbnailOverlayMembershipBadgeRenderer
@@ -289,6 +292,19 @@ struct MembersOnlyHomeFeedFilterTests {
         #expect(
             group.videos.contains(where: { $0.id == "sponsorVideo8" }),
             "Sponsor line badge item does not drop tile")
+        #expect(
+            group.videos.first(where: { $0.id == "sponsorVideo8" })?.isFeatured == true,
+            "A BADGE_STYLE_TYPE_PROMOTED line badge marks the tile as featured")
+    }
+
+    @Test("Promoted badge in tileMetadata.badges marks the tile as featured")
+    func promotedMetadataBadgeMarksFeatured() async throws {
+        let badge: [String: Any] = [
+            "metadataBadgeRenderer": ["style": "BADGE_STYLE_TYPE_PROMOTED", "label": "Mis en avant"]
+        ]
+        let tile = makeTileRendererDict(videoId: "featuredVideo9", badges: [badge])
+        let group = try await api.parseVideoGroup(from: makeBrowseResponse(tiles: [tile]), title: "Home")
+        #expect(group.videos.first(where: { $0.id == "featuredVideo9" })?.isFeatured == true)
     }
 
     // MARK: - Non-member badge does not drop the tile

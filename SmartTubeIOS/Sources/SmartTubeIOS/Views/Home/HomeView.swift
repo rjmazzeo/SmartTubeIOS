@@ -415,6 +415,7 @@ public struct HomeView: View {
         let hideMostRelevantSection = selectedSection.type == .subscriptions && store.settings.hideMostRelevantSection
         let hideLiveShorts = store.settings.hideLiveShorts
         let hideVideoPremieres = store.settings.hideVideoPremieres
+        let hideFeatured = store.settings.hideFeaturedVideos
         let isShorts = selectedSection.type == .shorts
         let applyHideShorts = hideShorts && selectedSection.type != .history
         // #121: History is the one place watched videos are the point — never filtered.
@@ -436,10 +437,12 @@ public struct HomeView: View {
             pinnedShorts = []
         } else if selectedSection.type == .recommended {
             pinnedShorts = sectionVM.recommendedShortsVideos.filter { !hideLiveShorts || !($0.isLive && $0.isShort) }
+                .filter { !hideFeatured || !$0.isFeatured }
         } else {
             pinnedShorts = sectionVM.videoGroups.flatMap(\.videos).filter(\.isShort).filter {
                 !hideLiveShorts || !($0.isLive && $0.isShort)
             }
+            .filter { !hideFeatured || !$0.isFeatured }
         }
 
         let rowGroups: [VideoGroup] = sectionVM.videoGroups.filter { $0.layout == .row }.map { g in
@@ -449,6 +452,7 @@ public struct HomeView: View {
             if hideMostRelevantSection { videos = videos.filter { !$0.isMostRelevant } }
             if hideLiveShorts { videos = videos.filter { !($0.isLive && $0.isShort) } }
             if hideVideoPremieres { videos = videos.filter { !$0.isUpcoming } }
+            if hideFeatured { videos = videos.filter { !$0.isFeatured } }
             if applyHideWatched { videos = videos.filter { !$0.isWatched(threshold: hideWatchedThreshold) } }
             if let channelFilter { videos = videos.filter { $0.channelId == channelFilter } }
             copy.videos = videos
@@ -460,12 +464,16 @@ public struct HomeView: View {
         // collapses to zero height — grid items become invisible and non-tappable
         // because LazyVStack never provides a measured height to LazyVGrid.
         // Row groups are few (typically ≤15 carousels) so eager rendering is fine.
-        let gridVideos = sectionVM.videoGroups.filter { $0.layout != .row }
+        // Split in two: one long filter chain exceeds the type checker's time limit.
+        let gridCandidates: [Video] = sectionVM.videoGroups.filter { $0.layout != .row }
             .flatMap(\.videos)
             .filter { !applyHideShorts || !$0.isShort }
             .filter { !hideMostRelevantSection || !$0.isMostRelevant }
             .filter { !hideLiveShorts || !($0.isLive && $0.isShort) }
             .filter { !hideVideoPremieres || !$0.isUpcoming }
+        let gridVideos: [Video] =
+            gridCandidates
+            .filter { !hideFeatured || !$0.isFeatured }
             .filter { !applyHideWatched || !$0.isWatched(threshold: hideWatchedThreshold) }
             .filter { channelFilter == nil || $0.channelId == channelFilter }
             .filter { isShorts || !$0.isShort }

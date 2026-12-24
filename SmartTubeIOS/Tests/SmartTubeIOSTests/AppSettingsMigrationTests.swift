@@ -207,4 +207,17 @@ struct AppSettingsMigrationTests {
         #expect(settings.sponsorBlockEnabled == defaults.sponsorBlockEnabled)
         #expect(settings.settingsVersion == 0, "Empty JSON should yield settingsVersion=0 (migration sentinel)")
     }
+
+    // MARK: - hideFeaturedVideos
+
+    @Test("hideFeaturedVideos defaults to true when missing and round-trips when off")
+    func hideFeaturedVideosDecoding() throws {
+        let missing = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(missing.hideFeaturedVideos == true)
+
+        var settings = AppSettings()
+        settings.hideFeaturedVideos = false
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.hideFeaturedVideos == false)
+    }
 }

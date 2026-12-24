@@ -74,6 +74,8 @@ public struct AppSettings: Codable {
     public var hideShorts: Bool
     public var hideLiveShorts: Bool
     public var hideVideoPremieres: Bool
+    /// Hide videos YouTube promotes into the feed ("YouTube featured" badge). On by default.
+    public var hideFeaturedVideos: Bool
     /// When `true` (default), a per-device `visitorData` token is included in home-feed
     /// requests so YouTube tailors recommendations to this device.
     /// When `false`, the token is cleared and YouTube returns its default shared feed.
@@ -290,6 +292,7 @@ public struct AppSettings: Codable {
         hideShorts = false
         hideLiveShorts = false
         hideVideoPremieres = false
+        hideFeaturedVideos = true
         perDeviceRecommendationsEnabled = true
         themeName = .system
         accentColor = .system
@@ -382,6 +385,7 @@ extension AppSettings {
         case hideShorts
         case hideLiveShorts
         case hideVideoPremieres
+        case hideFeaturedVideos
         case perDeviceRecommendationsEnabled
         case themeName
         case accentColor
@@ -440,6 +444,7 @@ extension AppSettings {
         hideShorts = c.safeDecode(Bool.self, forKey: .hideShorts, default: d.hideShorts)
         hideLiveShorts = c.safeDecode(Bool.self, forKey: .hideLiveShorts, default: d.hideLiveShorts)
         hideVideoPremieres = c.safeDecode(Bool.self, forKey: .hideVideoPremieres, default: d.hideVideoPremieres)
+        hideFeaturedVideos = c.safeDecode(Bool.self, forKey: .hideFeaturedVideos, default: d.hideFeaturedVideos)
         perDeviceRecommendationsEnabled = c.safeDecode(
             Bool.self, forKey: .perDeviceRecommendationsEnabled, default: d.perDeviceRecommendationsEnabled)
         themeName = c.safeDecode(ThemeName.self, forKey: .themeName, default: d.themeName)

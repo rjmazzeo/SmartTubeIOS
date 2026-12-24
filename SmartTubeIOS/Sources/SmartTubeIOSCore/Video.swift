@@ -21,6 +21,9 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     public var isUpcoming: Bool
     public var isShort: Bool
     public var isMostRelevant: Bool = false
+    /// True when YouTube promoted this video into the feed ("YouTube featured" badge,
+    /// `BADGE_STYLE_TYPE_PROMOTED`). Runtime-only, like `isMostRelevant` — not in `CodingKeys`.
+    public var isFeatured: Bool = false
     /// True only when the API response explicitly provided a portrait thumbnail
     /// (i.e. from reelItemRenderer). False for Shorts detected via other signals
     /// (ustreamerConfig, reelWatchEndpoint, etc.) whose portrait thumbnail slot

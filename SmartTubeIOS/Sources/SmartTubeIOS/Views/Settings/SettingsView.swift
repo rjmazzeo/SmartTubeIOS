@@ -323,6 +323,8 @@ public struct SettingsView: View {
                 .accessibilityIdentifier("settings.hideLiveShortsToggle")
             Toggle("Hide Video Premieres", isOn: $store.settings.hideVideoPremieres)
                 .accessibilityIdentifier("settings.hideVideoPremieresToggle")
+            Toggle("Hide YouTube Featured Videos", isOn: $store.settings.hideFeaturedVideos)
+                .accessibilityIdentifier("settings.hideFeaturedVideosToggle")
             Toggle("Per-Device Recommendations", isOn: $store.settings.perDeviceRecommendationsEnabled)
                 .accessibilityIdentifier("settings.perDeviceRecommendationsToggle")
             Toggle("Hide Watched Videos", isOn: $store.settings.hideWatchedVideos)
@@ -751,7 +753,8 @@ struct BlockedChannelsView: View {
                     "No Blocked Channels",
                     systemImage: "person.slash",
                     description: Text(
-                        "Choose \u{201C}Don\u{2019}t Recommend Channel\u{201D} on a video to hide that channel everywhere.")
+                        "Choose \u{201C}Don\u{2019}t Recommend Channel\u{201D} on a video to hide that channel everywhere."
+                    )
                 )
             } else {
                 Section {
@@ -765,7 +768,9 @@ struct BlockedChannelsView: View {
                         }
                     }
                 } footer: {
-                    Text("Unblocking shows the channel again in this app. It does not undo the feedback already sent to YouTube.")
+                    Text(
+                        "Unblocking shows the channel again in this app. It does not undo the feedback already sent to YouTube."
+                    )
                 }
             }
         }
