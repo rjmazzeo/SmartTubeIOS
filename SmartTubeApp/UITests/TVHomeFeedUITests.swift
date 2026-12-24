@@ -136,5 +136,54 @@ final class TVHomeFeedUITests: XCTestCase {
             "home.chipBar must still exist after returning to the Home chip"
         )
     }
+
+    /// Regression: long-press a Home card → "Open Channel" pushed ChannelView while the
+    /// context menu was dismissing, leaving focus on the tab bar so Menu exited the app.
+    /// ChannelView must take focus, and one Menu press must pop back to Home.
+    /// Needs a signed-in simulator: signed-out Home cards carry no channel ID, so the
+    /// menu has no "Open Channel" item and the test skips.
+    func testOpenChannelFromContextMenuThenMenuReturnsHome() throws {
+        guard chipBar.waitForExistence(timeout: 15), waitForVideoCards(timeout: 20) else {
+            try captureAndSkip("Home feed did not load", in: app)
+        }
+        // ↓ tab bar → chips, ↓ chips → first card row; long-press opens the context menu.
+        remote.press(.down)
+        Thread.sleep(forTimeInterval: 0.8)
+        remote.press(.down)
+        Thread.sleep(forTimeInterval: 0.8)
+        remote.press(.select, forDuration: 1.5)
+
+        let openChannel = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Open Channel'"))
+            .firstMatch
+        guard openChannel.waitForExistence(timeout: 5) else {
+            try captureAndSkip("Context menu has no Open Channel item — card lacks a channel ID (signed out?)", in: app)
+        }
+        // "Open Channel" is the first menu item; ↑ is a no-op once at the top.
+        for _ in 0..<6 {
+            remote.press(.up)
+        }
+        remote.press(.select)
+
+        let channelView = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'channel.view'"))
+            .firstMatch
+        XCTAssertTrue(channelView.waitForExistence(timeout: 15), "Open Channel must push ChannelView")
+        let filterAll = app.buttons["All"]
+        XCTAssertTrue(
+            filterAll.waitForExistence(timeout: 15),
+            "ChannelView filter picker must appear once the channel loads")
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasFocus == true"), object: filterAll)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [focused], timeout: 10), .completed,
+            "Focus must move into ChannelView, not stay on the tab bar")
+
+        remote.press(.menu)
+
+        let popped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: channelView)
+        XCTAssertEqual(XCTWaiter().wait(for: [popped], timeout: 5), .completed, "Menu must pop ChannelView")
+        XCTAssertEqual(app.state, .runningForeground, "Menu must not exit the app")
+        XCTAssertTrue(chipBar.waitForExistence(timeout: 5), "Home must be visible after Menu")
+    }
 }
 #endif

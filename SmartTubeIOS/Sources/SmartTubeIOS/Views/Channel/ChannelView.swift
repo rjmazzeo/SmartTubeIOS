@@ -1,5 +1,8 @@
 import SmartTubeIOSCore
 import SwiftUI
+import os
+
+private let channelFocusLog = Logger(subsystem: "com.smarttube", category: "focus")
 
 // MARK: - ChannelView
 //
@@ -21,6 +24,11 @@ public struct ChannelView: View {
     @State private var channelDestination: ChannelDestination?
     @State private var filter: ChannelFilter = .all
     @State private var isFollowedLocally = false
+    #if os(tvOS)
+    @FocusState private var filterFocused: Bool
+    /// Becomes true once focus has entered the filter picker; stops further claims.
+    @State private var initialFocusSettled = false
+    #endif
     @Environment(SettingsStore.self) private var store
     @Environment(AuthService.self) private var auth
     @Environment(\.innerTubeAPI) private var api
@@ -49,6 +57,16 @@ public struct ChannelView: View {
             guard let id = vm.channel?.id else { return }
             isFollowedLocally = await LocalSubscriptionStore.shared.isFollowing(id)
         }
+        #if os(tvOS)
+        .onChange(of: filterFocused) { _, focused in
+            if focused { initialFocusSettled = true }
+        }
+        // Retry once the channel has loaded: by then the context menu has finished
+        // dismissing and the focus system accepts programmatic focus again.
+        .onChange(of: vm.isLoading) { _, loading in
+            if !loading { claimInitialFocusIfNeeded() }
+        }
+        #endif
         #if !os(iOS) && !os(macOS)
         .fullScreenCover(item: $selectedVideo) { video in
             PlayerView(video: video, api: api)
@@ -129,6 +147,10 @@ public struct ChannelView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 10)
                 .accessibilityIdentifier("channel.filterPicker")
+                #if os(tvOS)
+                .focused($filterFocused)
+                .onAppear { claimInitialFocusIfNeeded() }
+                #endif
 
                 let filtered = filteredVideos
                 if filter == .shorts {
@@ -145,6 +167,18 @@ public struct ChannelView: View {
         .refreshable { vm.load(channelId: channelId) }
         .accessibilityIdentifier("channel.view")
     }
+
+    #if os(tvOS)
+    /// A video card's "Open Channel" context-menu action pushes this view while the
+    /// menu is still dismissing and the focus system is suspended, so focus falls back
+    /// to the tab bar — where Menu exits the app instead of popping. Pull focus into the
+    /// filter picker until it has landed there once; afterwards leave focus alone.
+    private func claimInitialFocusIfNeeded() {
+        guard !initialFocusSettled else { return }
+        filterFocused = true
+        channelFocusLog.debug("[ChannelView] claim initial focus")
+    }
+    #endif
 
     // MARK: - Filtered data
 
