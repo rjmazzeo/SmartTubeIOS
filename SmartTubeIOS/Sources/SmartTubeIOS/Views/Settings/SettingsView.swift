@@ -63,6 +63,12 @@ public struct SettingsView: View {
         .toolbar(.hidden, for: .navigationBar)
         #endif
         #if os(tvOS)
+        // tvOS 27.2 bug: a navigation-link-style Picker inside this Form blanks the whole
+        // Settings tab (the Form is replaced by an empty list and never recovers) instead
+        // of pushing its options. Menu-style pickers present in place and avoid the push.
+        .pickerStyle(.menu)
+        #endif
+        #if os(tvOS)
         .sheet(isPresented: $showGithubQR) {
             GitHubQRView()
         }
@@ -138,21 +144,21 @@ public struct SettingsView: View {
     private var playerSection: some View {
         @Bindable var store = store
         return Section("Player") {
-            Picker("Playback Speed", selection: $store.settings.playbackSpeed) {
+            SettingsPicker("Playback Speed", selection: $store.settings.playbackSpeed) {
                 ForEach(AppSettings.availableSpeeds, id: \.self) { s in
                     Text(s == 1.0 ? "Normal" : "\(s, specifier: "%.2g")×").tag(s)
                 }
             }
 
             #if !os(iOS)
-            Picker("Default Quality", selection: $store.settings.preferredQuality) {
+            SettingsPicker("Default Quality", selection: $store.settings.preferredQuality) {
                 ForEach(AppSettings.VideoQuality.allCases, id: \.self) { q in
                     Text(q.rawValue.capitalized).tag(q)
                 }
             }
             .accessibilityIdentifier("settings.preferredQualityPicker")
 
-            Picker("Preferred Audio Language", selection: $store.settings.preferredAudioLanguage) {
+            SettingsPicker("Preferred Audio Language", selection: $store.settings.preferredAudioLanguage) {
                 Text("System Default").tag(nil as String?)
                 Divider()
                 Text("English").tag("en" as String?)
@@ -170,13 +176,13 @@ public struct SettingsView: View {
             #endif
 
             #if os(tvOS)
-            Picker("Seek Back", selection: $store.settings.seekBackSeconds) {
+            SettingsPicker("Seek Back", selection: $store.settings.seekBackSeconds) {
                 ForEach(AppSettings.availableSeekOptions, id: \.self) { s in
                     Text("\(s) s").tag(s)
                 }
             }
             .accessibilityIdentifier("settings.seekBackRow")
-            Picker("Seek Forward", selection: $store.settings.seekForwardSeconds) {
+            SettingsPicker("Seek Forward", selection: $store.settings.seekForwardSeconds) {
                 ForEach(AppSettings.availableSeekOptions, id: \.self) { s in
                     Text("\(s) s").tag(s)
                 }
@@ -200,7 +206,7 @@ public struct SettingsView: View {
             #endif
 
             #if !os(iOS)
-            Picker("Hide Controls After", selection: $store.settings.controlsHideTimeout) {
+            SettingsPicker("Hide Controls After", selection: $store.settings.controlsHideTimeout) {
                 Text("2s").tag(2)
                 Text("3s").tag(3)
                 Text("4s").tag(4)
@@ -209,7 +215,7 @@ public struct SettingsView: View {
                 Text("10s").tag(10)
             }
 
-            Picker("Video Fit", selection: $store.settings.videoGravityMode) {
+            SettingsPicker("Video Fit", selection: $store.settings.videoGravityMode) {
                 Text("Fit (letterbox)").tag(AppSettings.VideoGravityMode.fit)
                 Text("Fill (crop)").tag(AppSettings.VideoGravityMode.fill)
             }
@@ -232,7 +238,7 @@ public struct SettingsView: View {
     private var generalSection: some View {
         @Bindable var store = store
         return Section {
-            Picker("Watch History", selection: $store.settings.historyState) {
+            SettingsPicker("Watch History", selection: $store.settings.historyState) {
                 Text("Enabled").tag(AppSettings.HistoryState.enabled)
                 Text("Disabled").tag(AppSettings.HistoryState.disabled)
             }
@@ -276,13 +282,13 @@ public struct SettingsView: View {
     private var uiSection: some View {
         @Bindable var store = store
         return Section("Interface") {
-            Picker("Theme", selection: $store.settings.themeName) {
+            SettingsPicker("Theme", selection: $store.settings.themeName) {
                 ForEach(AppSettings.ThemeName.allCases, id: \.self) { t in
                     Text(t.rawValue).tag(t)
                 }
             }
             .accessibilityIdentifier("settings.themeRow")
-            Picker("Accent Color", selection: $store.settings.accentColor) {
+            SettingsPicker("Accent Color", selection: $store.settings.accentColor) {
                 ForEach(AppSettings.AccentColorChoice.allCases, id: \.self) { choice in
                     Label {
                         Text(choice.displayName)
@@ -293,19 +299,19 @@ public struct SettingsView: View {
                 }
             }
             .accessibilityIdentifier("settings.accentColorPicker")
-            Picker("Thumbnails", selection: thumbnailStyle) {
+            SettingsPicker("Thumbnails", selection: thumbnailStyle) {
                 Text("Standard").tag(ThumbnailStyle.standard)
                 Text("High Resolution").tag(ThumbnailStyle.highResolution)
                 Text("Compact").tag(ThumbnailStyle.compact)
             }
             .accessibilityIdentifier("settings.thumbnailStylePicker")
             #if !os(tvOS)
-            Picker("Columns (Portrait)", selection: $store.settings.gridColumnsPortrait) {
+            SettingsPicker("Columns (Portrait)", selection: $store.settings.gridColumnsPortrait) {
                 ForEach(AppSettings.availableGridColumnCounts, id: \.self) { Text("\($0)").tag($0) }
             }
             .disabled(store.settings.compactThumbnails)
             .accessibilityIdentifier("settings.gridColumnsPortraitPicker")
-            Picker("Columns (Landscape)", selection: $store.settings.gridColumnsLandscape) {
+            SettingsPicker("Columns (Landscape)", selection: $store.settings.gridColumnsLandscape) {
                 ForEach(AppSettings.availableGridColumnCounts, id: \.self) { Text("\($0)").tag($0) }
             }
             .disabled(store.settings.compactThumbnails)
@@ -326,7 +332,7 @@ public struct SettingsView: View {
             if store.settings.hideWatchedVideos {
                 #if os(tvOS)
                 // tvOS has no Stepper.
-                Picker("Watched threshold", selection: $store.settings.hideWatchedThreshold) {
+                SettingsPicker("Watched threshold", selection: $store.settings.hideWatchedThreshold) {
                     ForEach(Array(stride(from: 50, through: 100, by: 5)), id: \.self) { percent in
                         Text("\(percent)%").tag(Double(percent) / 100)
                     }
@@ -368,7 +374,7 @@ public struct SettingsView: View {
                         Circle()
                             .fill(cat.color)
                             .frame(width: 10, height: 10)
-                        Picker(
+                        SettingsPicker(
                             cat.displayName,
                             selection: Binding(
                                 get: { store.settings.sponsorBlockActions[cat] ?? .nothing },
@@ -384,7 +390,7 @@ public struct SettingsView: View {
                 }
 
                 // Minimum segment duration
-                Picker("Min. Segment Length", selection: $store.settings.sponsorBlockMinSegmentDuration) {
+                SettingsPicker("Min. Segment Length", selection: $store.settings.sponsorBlockMinSegmentDuration) {
                     Text("Off").tag(0.0)
                     Text("1s").tag(1.0)
                     Text("2s").tag(2.0)
@@ -771,3 +777,43 @@ struct BlockedChannelsView: View {
     }
 }
 
+// MARK: - SettingsPicker
+
+/// A Settings-row `Picker`. On tvOS the Form uses `.menu` pickers (see `settingsForm`),
+/// which render only the selected value — so the row title is supplied separately via
+/// `LabeledContent`. Other platforms get a plain `Picker`, unchanged.
+private struct SettingsPicker<SelectionValue: Hashable, Content: View>: View {
+    private let title: Text
+    @Binding private var selection: SelectionValue
+    @ViewBuilder private let content: () -> Content
+
+    init(
+        _ titleKey: LocalizedStringKey, selection: Binding<SelectionValue>,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        title = Text(titleKey)
+        _selection = selection
+        self.content = content
+    }
+
+    init<S: StringProtocol>(
+        _ title: S, selection: Binding<SelectionValue>, @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = Text(title)
+        _selection = selection
+        self.content = content
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        LabeledContent {
+            Picker(selection: $selection, content: content) { title }
+                .labelsHidden()
+        } label: {
+            title
+        }
+        #else
+        Picker(selection: $selection, content: content) { title }
+        #endif
+    }
+}
