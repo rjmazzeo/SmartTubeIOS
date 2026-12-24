@@ -30,6 +30,8 @@ public actor InnerTubeAPI {
     var sapisid: String?
     /// Selected Brand Account, sent as `X-Goog-Pageid` on authenticated requests.
     let activeChannel: ActiveChannel
+    /// Channels whose videos are dropped from every parsed feed (AiSList + manual blocks).
+    var channelBlocklist: ChannelBlocklist = .shared
 
     // MARK: - signatureTimestamp (STS) cache
     //

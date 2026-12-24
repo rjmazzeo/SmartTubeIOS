@@ -165,7 +165,7 @@ extension TOSPlayerViewModel {
 
     /// Removes the current video and any already-seen videos from a candidate list.
     private func filter(_ videos: [Video], videoId: String) -> [Video] {
-        videos.filter { $0.id != videoId && !seenVideoIds.contains($0.id) }
+        ChannelBlocklist.shared.filter(videos.filter { $0.id != videoId && !seenVideoIds.contains($0.id) })
     }
 }
 #endif  // !os(tvOS)

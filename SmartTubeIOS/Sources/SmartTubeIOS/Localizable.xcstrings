@@ -599,6 +599,9 @@
         }
       }
     },
+    "%lld channels" : {
+
+    },
     "%lld min" : {
       "comment" : "Sleep timer option — e.g. '15 min'",
       "extractionState" : "manual",
@@ -982,6 +985,9 @@
           }
         }
       }
+    },
+    "%lld%%" : {
+
     },
     "1s" : {
       "comment" : "SponsorBlock min-segment picker option — 1 second",
@@ -1943,6 +1949,9 @@
         }
       }
     },
+    "Accent Color" : {
+
+    },
     "Account" : {
       "comment" : "Settings section header; also sidebar account label fallback",
       "extractionState" : "manual",
@@ -2702,6 +2711,12 @@
         }
       }
     },
+    "AiSList Blocklist" : {
+
+    },
+    "AiSList Warnlist" : {
+
+    },
     "All" : {
       "comment" : "Channel content filter — show all videos",
       "extractionState" : "manual",
@@ -2799,6 +2814,9 @@
       }
     },
     "All Channels" : {
+
+    },
+    "Also Hide Suspected AI Channels" : {
 
     },
     "Any duration" : {
@@ -4041,6 +4059,18 @@
         }
       }
     },
+    "Blocked Channels" : {
+
+    },
+    "Blocked Channels (%lld)" : {
+
+    },
+    "Blocklists" : {
+
+    },
+    "Blue" : {
+
+    },
     "Cancel" : {
       "comment" : "Generic cancel button used throughout the app",
       "extractionState" : "manual",
@@ -4428,6 +4458,9 @@
           }
         }
       }
+    },
+    "Choose “Don’t Recommend Channel” on a video to hide that channel everywhere." : {
+
     },
     "Clear History" : {
       "localizations" : {
@@ -5004,6 +5037,9 @@
         }
       }
     },
+    "Compact" : {
+
+    },
     "Compact Thumbnails" : {
       "comment" : "Settings toggle for compact video thumbnail layout",
       "extractionState" : "manual",
@@ -5296,6 +5332,9 @@
 
     },
     "Could Not Load Playlists" : {
+
+    },
+    "Could not load the channels of this account." : {
 
     },
     "Could Not Remove" : {
@@ -5679,6 +5718,9 @@
           }
         }
       }
+    },
+    "Default" : {
+
     },
     "Default Quality" : {
 
@@ -8351,6 +8393,9 @@
         }
       }
     },
+    "Failed: %@" : {
+
+    },
     "Feed Details" : {
       "localizations" : {
         "ar" : {
@@ -9586,6 +9631,15 @@
         }
       }
     },
+    "Green" : {
+
+    },
+    "Hidden" : {
+
+    },
+    "Hide AI Slop Channels" : {
+
+    },
     "Hide Controls After" : {
       "comment" : "Settings picker label — duration before player controls auto-hide",
       "extractionState" : "manual",
@@ -9775,6 +9829,9 @@
           }
         }
       }
+    },
+    "Hide Most Relevant section" : {
+
     },
     "Hide Shorts" : {
       "comment" : "Settings toggle to hide YouTube Shorts from feeds",
@@ -9967,6 +10024,12 @@
       }
     },
     "Hide Watched Videos" : {
+
+    },
+    "Hides videos from channels on the community-maintained AiSList (github.com/Override92/AiSList, CC BY-NC 4.0). Suspected channels come from its lower-confidence warnlist. Lists update daily. Blocked Channels are the ones you chose with “Don’t Recommend Channel”." : {
+
+    },
+    "High Resolution" : {
 
     },
     "Highlight" : {
@@ -10445,6 +10508,9 @@
           }
         }
       }
+    },
+    "Indigo" : {
+
     },
     "Interaction Reminder" : {
       "comment" : "SponsorBlock category display name",
@@ -12164,6 +12230,9 @@
         }
       }
     },
+    "Mint" : {
+
+    },
     "Missing playlist entry information for \"%@\"." : {
 
     },
@@ -12455,6 +12524,12 @@
           }
         }
       }
+    },
+    "No Blocked Channels" : {
+
+    },
+    "No Channels" : {
+
     },
     "No chapters available." : {
 
@@ -13320,6 +13395,9 @@
         }
       }
     },
+    "Not downloaded" : {
+
+    },
     "Not Interested" : {
       "localizations" : {
         "ar" : {
@@ -13413,6 +13491,9 @@
           }
         }
       }
+    },
+    "Not Signed In" : {
+
     },
     "Nothing" : {
       "comment" : "SponsorBlock action option — play segment without action",
@@ -14466,6 +14547,9 @@
         }
       }
     },
+    "Orange" : {
+
+    },
     "Original" : {
       "comment" : "Audio track label for the original audio track",
       "extractionState" : "manual",
@@ -15133,6 +15217,9 @@
           }
         }
       }
+    },
+    "Pink" : {
+
     },
     "Play Incognito" : {
 
@@ -16181,6 +16268,12 @@
         }
       }
     },
+    "Primary account" : {
+
+    },
+    "Purple" : {
+
+    },
     "Quality" : {
       "comment" : "Player more-menu label and quality-picker header",
       "extractionState" : "manual",
@@ -16562,6 +16655,9 @@
           }
         }
       }
+    },
+    "Red" : {
+
     },
     "Refresh" : {
       "comment" : "Button to reload an empty feed",
@@ -21260,6 +21356,9 @@
         }
       }
     },
+    "Sign in to switch between your channels." : {
+
+    },
     "Sign in with Google" : {
       "comment" : "Settings button when user is not signed in",
       "extractionState" : "manual",
@@ -22600,6 +22699,9 @@
         }
       }
     },
+    "Standard" : {
+
+    },
     "Stats for Nerds" : {
       "localizations" : {
         "ar" : {
@@ -23456,6 +23558,9 @@
         }
       }
     },
+    "Teal" : {
+
+    },
     "Thanks for the feedback — this segment has been reported to SponsorBlock." : {
 
     },
@@ -23940,6 +24045,9 @@
         }
       }
     },
+    "Thumbnails" : {
+
+    },
     "Today" : {
       "comment" : "Upload date search filter option",
       "extractionState" : "manual",
@@ -24321,6 +24429,12 @@
           }
         }
       }
+    },
+    "Unblock" : {
+
+    },
+    "Unblocking shows the channel again in this app. It does not undo the feedback already sent to YouTube." : {
+
     },
     "Under 4 minutes" : {
       "comment" : "Duration search filter option",
@@ -24798,6 +24912,9 @@
         }
       }
     },
+    "Update Lists Now" : {
+
+    },
     "Upload date" : {
       "comment" : "Search filter section header; also a sort order option",
       "extractionState" : "manual",
@@ -24991,6 +25108,7 @@
       }
     },
     "Uses YouTube's official embedded player instead of the direct stream pipeline. Quality selection and downloads are unavailable. Ads will play. Useful for videos that refuse to play via the standard path." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -25752,6 +25870,9 @@
         }
       }
     },
+    "Visible — drag to reorder" : {
+
+    },
     "Visible Sections" : {
       "comment" : "Settings navigation link and navigation title for section visibility settings",
       "extractionState" : "manual",
@@ -26043,10 +26164,16 @@
     "Watch history is saved on this device. SmartTube also tries to report watches to your YouTube account, but YouTube may not always record them." : {
 
     },
+    "Watched threshold" : {
+
+    },
     "Watched threshold: %lld%%" : {
 
     },
     "When a PIN is set, it must be entered every time this Settings screen is opened." : {
+
+    },
+    "Yellow" : {
 
     },
     "Your Google account is required." : {

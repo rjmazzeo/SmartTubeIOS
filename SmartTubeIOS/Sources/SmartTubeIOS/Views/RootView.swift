@@ -21,8 +21,22 @@ public struct RootView: View {
     #endif
     @State private var cardDownloadAlertItem: DownloadAlertItem?
     @State private var isLandscapeLayout = false
+    @State private var blocklistService = ChannelBlocklistService.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     public init() {}
+
+    /// Everything `ChannelBlocklistService` needs from settings; changes re-run `configure`.
+    private struct BlocklistConfig: Equatable {
+        var lists: Set<ChannelBlocklistService.RemoteList>
+        var manualChannelIDs: Set<String>
+    }
+
+    private var blocklistConfig: BlocklistConfig {
+        BlocklistConfig(
+            lists: store.settings.enabledRemoteBlocklists,
+            manualChannelIDs: Set(store.settings.blockedChannels.keys))
+    }
 
     public var body: some View {
         @Bindable var browseVM = browseVM
@@ -46,6 +60,20 @@ public struct RootView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscapeLayout = $0 }
         .tint(store.settings.accentColor.color)
         .preferredColorScheme(store.settings.themeName.colorScheme)
+        .onChange(of: blocklistConfig, initial: true) { _, config in
+            Task {
+                await blocklistService.configure(
+                    enabledLists: config.lists, manualChannelIDs: config.manualChannelIDs)
+            }
+        }
+        .onChange(of: blocklistService.revision) {
+            // A blocklist started or stopped applying — reload so the current feed reflects it.
+            browseVM.loadContent(refresh: true, source: "blocklist")
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Apple TV apps stay resident for days; pick up the daily list update on resume.
+            if phase == .active { Task { await blocklistService.refresh(force: false) } }
+        }
         #if !os(tvOS) && ENABLE_DOWNLOADS
         .onChange(of: cardDownloadService.state) { _, newState in
             switch newState {

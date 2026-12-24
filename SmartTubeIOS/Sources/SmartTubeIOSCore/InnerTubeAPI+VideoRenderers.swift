@@ -99,7 +99,7 @@ extension InnerTubeAPI {
             if let dict = obj as? [String: Any] {
                 if let shelf = dict["richShelfRenderer"] as? [String: Any] {
                     let title = (shelf["title"] as? [String: Any]).flatMap { extractText($0) }
-                    let videos = walkShelfContents(shelf["contents"] as Any)
+                    let videos = channelBlocklist.filter(walkShelfContents(shelf["contents"] as Any))
                     if !videos.isEmpty {
                         rows.append(VideoGroup(title: title, videos: videos, layout: .row))
                     }
@@ -107,7 +107,7 @@ extension InnerTubeAPI {
                 }
                 if let shelf = dict["reelShelfRenderer"] as? [String: Any] {
                     let title = (shelf["title"] as? [String: Any]).flatMap { extractText($0) }
-                    let videos = walkShelfContents(shelf["items"] as Any)
+                    let videos = channelBlocklist.filter(walkShelfContents(shelf["items"] as Any))
                     if !videos.isEmpty {
                         rows.append(VideoGroup(title: title, videos: videos, layout: .row))
                     }
@@ -437,7 +437,12 @@ extension InnerTubeAPI {
         tubeLog.notice(
             "parseVideoGroup '\(title ?? "nil", privacy: .public)' → \(videos.count, privacy: .public) videos (\(videos.count - shortsCount, privacy: .public) regular, \(shortsCount, privacy: .public) shorts), nextPage=\(nextPageToken != nil ? "yes" : "no", privacy: .public) | hits: \(hitsDesc.isEmpty ? "none" : hitsDesc, privacy: .public) | misses: \(missDesc.isEmpty ? "none" : missDesc, privacy: .public)"
         )
-        return VideoGroup(title: title, videos: videos, nextPageToken: nextPageToken)
+        return VideoGroup(title: title, videos: channelBlocklist.filter(videos), nextPageToken: nextPageToken)
+    }
+
+    /// Test hook: swap the blocklist consulted by the parsers.
+    func setChannelBlocklistForTesting(_ blocklist: ChannelBlocklist) {
+        channelBlocklist = blocklist
     }
 
     // MARK: - Shared members-only detection (#63, originally #227 for parseTileRenderer only)

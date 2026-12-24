@@ -1371,7 +1371,7 @@ extension PlaybackViewModel {
             guard !Task.isCancelled else { return }
 
             if let nextInfo, !nextInfo.relatedVideos.isEmpty {
-                relatedVideos = nextInfo.relatedVideos.filter { $0.id != video.id }
+                relatedVideos = ChannelBlocklist.shared.filter(nextInfo.relatedVideos.filter { $0.id != video.id })
                 hasNext = !relatedVideos.isEmpty
             } else {
                 let fallbackQuery = video.title.isEmpty ? nil : video.title

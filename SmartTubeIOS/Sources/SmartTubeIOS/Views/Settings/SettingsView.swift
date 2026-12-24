@@ -46,6 +46,7 @@ public struct SettingsView: View {
             uiSection
             sponsorBlockSection
             deArrowSection
+            blocklistSection
             parentalControlsSection
             #if os(macOS)
             experimentalSection
@@ -417,6 +418,45 @@ public struct SettingsView: View {
         }
     }
 
+    // MARK: - Blocklists
+
+    private var blocklistSection: some View {
+        @Bindable var store = store
+        let service = ChannelBlocklistService.shared
+        let enabledLists = ChannelBlocklistService.RemoteList.allCases.filter {
+            store.settings.enabledRemoteBlocklists.contains($0)
+        }
+        return Section {
+            Toggle("Hide AI Slop Channels", isOn: $store.settings.aiSListBlocklistEnabled)
+                .accessibilityIdentifier("settings.aiSListBlocklistToggle")
+            Toggle("Also Hide Suspected AI Channels", isOn: $store.settings.aiSListWarnlistEnabled)
+                .accessibilityIdentifier("settings.aiSListWarnlistToggle")
+
+            ForEach(enabledLists, id: \.self) { list in
+                BlocklistStatusRow(list: list, status: service.status[list] ?? .init())
+            }
+
+            if !enabledLists.isEmpty {
+                Button("Update Lists Now") {
+                    Task { await service.refresh(force: true) }
+                }
+                .disabled(enabledLists.contains { service.status[$0]?.isUpdating == true })
+                .accessibilityIdentifier("settings.blocklistUpdateNow")
+            }
+
+            NavigationLink("Blocked Channels (\(store.settings.blockedChannels.count))") {
+                BlockedChannelsView()
+            }
+            .accessibilityIdentifier("settings.blockedChannels")
+        } header: {
+            Text("Blocklists")
+        } footer: {
+            Text(
+                "Hides videos from channels on the community-maintained AiSList (github.com/Override92/AiSList, CC BY-NC 4.0). Suspected channels come from its lower-confidence warnlist. Lists update daily. Blocked Channels are the ones you chose with \u{201C}Don\u{2019}t Recommend Channel\u{201D}."
+            )
+        }
+    }
+
     // MARK: - Experimental (macOS)
 
     #if os(macOS)
@@ -653,3 +693,81 @@ struct SponsorBlockExcludedChannelsView: View {
         #endif
     }
 }
+
+// MARK: - BlocklistStatusRow
+
+private struct BlocklistStatusRow: View {
+    let list: ChannelBlocklistService.RemoteList
+    let status: ChannelBlocklistService.ListStatus
+
+    private var title: LocalizedStringKey {
+        switch list {
+        case .aiSListBlocklist: "AiSList Blocklist"
+        case .aiSListWarnlist: "AiSList Warnlist"
+        }
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            if status.isUpdating {
+                ProgressView()
+            } else if let error = status.lastError, status.channelCount == 0 {
+                Text("Failed: \(error)")
+                    .foregroundStyle(.red)
+            } else if let updated = status.lastUpdated {
+                VStack(alignment: .trailing) {
+                    Text("\(status.channelCount) channels")
+                    Text(updated, format: .relative(presentation: .named))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Not downloaded")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+// MARK: - BlockedChannelsView
+
+/// Lists channels blocked via "Don't Recommend Channel". Selecting a channel unblocks
+/// it locally (buttons rather than swipe-to-delete so it works with the Siri Remote).
+struct BlockedChannelsView: View {
+    @Environment(SettingsStore.self) private var store
+
+    var body: some View {
+        let sortedChannels = store.settings.blockedChannels
+            .sorted { $0.value.localizedCompare($1.value) == .orderedAscending }
+        return List {
+            if sortedChannels.isEmpty {
+                ContentUnavailableView(
+                    "No Blocked Channels",
+                    systemImage: "person.slash",
+                    description: Text(
+                        "Choose \u{201C}Don\u{2019}t Recommend Channel\u{201D} on a video to hide that channel everywhere.")
+                )
+            } else {
+                Section {
+                    ForEach(sortedChannels, id: \.key) { channelId, title in
+                        Button {
+                            store.settings.blockedChannels.removeValue(forKey: channelId)
+                        } label: {
+                            LabeledContent(title.isEmpty ? channelId : title) {
+                                Text("Unblock")
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("Unblocking shows the channel again in this app. It does not undo the feedback already sent to YouTube.")
+                }
+            }
+        }
+        .navigationTitle("Blocked Channels")
+        #if os(iOS)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+

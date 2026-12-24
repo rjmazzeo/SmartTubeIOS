@@ -125,6 +125,11 @@ public struct AppSettings: Codable {
     /// Channels hidden from the feed via "Don't Recommend Channel". Key = channelId, value = channel title.
     /// Persists across sessions and syncs via iCloud when `iCloudSyncEnabled` is true.
     public var blockedChannels: [String: String]
+    /// Hide videos from channels on the AiSList AI-slop blocklist (high confidence).
+    /// https://github.com/Override92/AiSList — downloaded and cached by `ChannelBlocklistService`.
+    public var aiSListBlocklistEnabled: Bool
+    /// Also hide channels on the AiSList warnlist (medium confidence).
+    public var aiSListWarnlistEnabled: Bool
 
     /// Convenience: the set of categories whose action is not `.nothing`.
     /// Passed to `SponsorBlockService.fetchSegments` so we only fetch relevant segments.
@@ -309,6 +314,8 @@ public struct AppSettings: Codable {
         sponsorBlockMinSegmentDuration = 0
         sponsorBlockExcludedChannels = [:]
         blockedChannels = [:]
+        aiSListBlocklistEnabled = true
+        aiSListWarnlistEnabled = false
         preferredAudioLanguage = nil
         preferredCaptionLanguage = nil
         deArrowEnabled = false
@@ -387,6 +394,8 @@ extension AppSettings {
         case sponsorBlockMinSegmentDuration
         case sponsorBlockExcludedChannels
         case blockedChannels
+        case aiSListBlocklistEnabled
+        case aiSListWarnlistEnabled
         case preferredAudioLanguage
         case preferredCaptionLanguage
         case deArrowEnabled
@@ -454,6 +463,10 @@ extension AppSettings {
         sponsorBlockExcludedChannels = c.safeDecode(
             [String: String].self, forKey: .sponsorBlockExcludedChannels, default: d.sponsorBlockExcludedChannels)
         blockedChannels = c.safeDecode([String: String].self, forKey: .blockedChannels, default: d.blockedChannels)
+        aiSListBlocklistEnabled = c.safeDecode(
+            Bool.self, forKey: .aiSListBlocklistEnabled, default: d.aiSListBlocklistEnabled)
+        aiSListWarnlistEnabled = c.safeDecode(
+            Bool.self, forKey: .aiSListWarnlistEnabled, default: d.aiSListWarnlistEnabled)
         preferredAudioLanguage = c.safeDecode(
             String?.self, forKey: .preferredAudioLanguage, default: d.preferredAudioLanguage)
         preferredCaptionLanguage = c.safeDecode(
