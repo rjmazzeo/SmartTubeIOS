@@ -1147,6 +1147,14 @@ extension PlaybackViewModel {
                     shouldRetryWithFallback = hasAuthToken
                 case .httpError(403):
                     shouldRetryWithFallback = hasAuthToken
+                #if os(tvOS)
+                case .unavailable:
+                    // YouTube now returns cipher-protected URLs (no HLS) to the iOS, TV and
+                    // Android clients, which surfaces here as `.unavailable`. exhaustiveRetry
+                    // tries the VisionOS client first on tvOS, which still returns plain HLS.
+                    // Applies signed-in or not; a genuinely unavailable video just fails there too.
+                    shouldRetryWithFallback = true
+                #endif
                 default:
                     shouldRetryWithFallback = false
                 }
