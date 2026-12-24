@@ -54,6 +54,19 @@ Naming a new module after a concept not listed here requires adding the term in 
 - **Live suite / Smoke suite** — a *Live* UI-test suite hits real YouTube over the network; a
   *Smoke* suite (WS3-T3.4, not yet implemented) is hermetic and stubbed, safe to run on every PR.
 
+- **Profile** — everything that belongs to one person using the app: a Google account's session
+  (tokens, cookies, Brand Account) plus its local data (settings, history, subscriptions, queue,
+  downloads). Identified by `ProfileID` (the Gaia ID); `.signedOut` is the profile with no account.
+  *Rejected*: "user" (ambiguous with the device owner), "client profile" (an InnerTube client, above).
+- **Saved account** — a profile remembered on this device (`SavedAccount` in `AccountRegistry`);
+  the *active account* is the one the app currently runs as.
+- **Brand Account / channel** — a YouTube channel owned by a Google account other than its primary
+  channel; selected with `X-Goog-Pageid` under the same tokens. Switching channel ≠ switching account.
+- **Supervised account** — a child's own Google account managed with Family Link (YouTube's
+  "supervised experience"); restrictions are enforced by YouTube on authenticated requests only.
+- **Kid profile** — a child profile reached through a parent's session (the TV app's "Add a kid");
+  shares the parent's tokens, has its own local data.
+
 ## Architecture vocabulary
 
 From the `improve-codebase-architecture` skill's `LANGUAGE.md` — use these exactly; never

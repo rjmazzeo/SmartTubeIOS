@@ -75,6 +75,35 @@ Three players — AVPlayer, TOS, Shorts embed — each independently wire Sponso
 
 Full evidence and line numbers: `docs/modernization/AUDIT.md` §2.2.
 
+## Accounts and profiles
+
+Several Google accounts can be signed in at once; each is a **profile** with its own session and
+local data (ADR-0010, plan: `docs/superpowers/plans/2026-12-23-multi-account-profiles.md`).
+
+- **Identity:** `ProfileID` is the account's Gaia ID (tokeninfo `sub`); `.signedOut` is the profile
+  used with no account and keeps the legacy app-wide storage. `AccountRegistry` (UserDefaults,
+  non-secret) lists the saved `SavedAccount`s and the active one; `AccountKind` already models
+  supervised accounts and kid profiles (not produced yet, plan Phases 8–9).
+- **Storage:** `ProfileStorage` is the one place that maps a profile to its UserDefaults suite,
+  downloads directory, iCloud key prefix and Keychain item prefix. `TokenManager(profile:)` keeps
+  each account's tokens, SAPISID, Brand Account and saved web cookies apart.
+- **Launch:** `ProfileBootstrap.activateLaunchProfile()` runs first in `App.init`; SettingsStore,
+  AuthService and the shared stores start on `ActiveProfile.shared`. `AuthService.startProfileServices`
+  then runs the one-time `ProfileMigration` (moves a signed-in install's data to its account) and
+  loads the accounts.
+- **Switching:** `AuthService.switchTo(account:pageId:)` → `activate(profile:)`: `willSwitch` hook
+  (iOS stops the player) → save/clear/restore Google+YouTube cookies in HTTPCookieStorage and
+  WebKit's default store (`WebSessionCookies`) → load the incoming `TokenManager` → `ProfileSwitcher`
+  moves every user-data store, then posts `activeProfileDidChange`. Feeds reload through the
+  `accessToken` change; the main tab view is rebuilt per account (`.id(auth.activeProfile)`).
+  Async auth work checks `isActive(manager)` before writing, so a mid-request switch never applies
+  one account's response to another.
+- **Adding a store:** give it `activate(_ storage: ProfileStorage)` (actor stores on
+  `UserDefaultsBackedStore` get `switchStorage(to:)`), call it from `ProfileSwitcher`, add its key to
+  `ProfileStorage.userDataKeys`, and add an isolation test to `StoreProfileSwitchTests`.
+- **UI:** `AccountSwitcherView` (Settings › Accounts & Channels) on all platforms; tvOS also shows
+  `ProfilePickerView` ("Who's watching?") at launch when 2+ accounts are saved.
+
 ## Deep links
 
 Four entry adapters converge on one point:

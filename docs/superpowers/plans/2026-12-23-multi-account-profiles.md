@@ -1,6 +1,6 @@
 # Multi-account profiles — implementation plan
 
-Date: 2026-12-23 · Status: in progress — Phases 1–7 done (tvOS and iOS usable) (branch `feat/multi-account-profiles`)
+Date: 2026-12-23 · Status: in progress — Phases 1–7 and 10 (docs) done; child accounts (8–9) pending (branch `feat/multi-account-profiles`)
 
 **Platform priority:** tvOS first, iOS second. macOS Catalyst only has to keep building (no
 Catalyst-specific UI or testing). The Share/Safari extensions and the Download widget are out of scope.

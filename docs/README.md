@@ -26,6 +26,7 @@ undiscoverable until it is. Keep this under 100 lines; anything that doesn't fit
 | [how-to/run-tests.md](how-to/run-tests.md) | How to run tests, target simulator, one-time setup | current | 2026-09-11 |
 | [how-to/device-logs.md](how-to/device-logs.md) | How to capture device/app logs (simulator + physical device) | current | 2026-09-11 |
 | [how-to/release.md](how-to/release.md) | How to cut a release | partial | 2026-09-11 |
+| [how-to/test-multiple-accounts.md](how-to/test-multiple-accounts.md) | How to test multiple accounts, the tvOS picker and the migration | current | 2026-12-23 |
 | [research/playing-methods.md](research/playing-methods.md) | All known video-ID→AVPlayer paths | research reference | 2026-09-11 |
 | [research/BotGuard.md](research/BotGuard.md) | BotGuard/PoToken state and migration notes | research reference | 2026-09-11 |
 | [research/yt-dlp.md](research/yt-dlp.md) | yt-dlp knowledge reference | research reference | 2026-09-11 |
