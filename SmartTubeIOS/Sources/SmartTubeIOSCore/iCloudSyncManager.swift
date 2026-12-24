@@ -51,9 +51,9 @@ public actor iCloudSyncManager {
 
     private let kvStore = NSUbiquitousKeyValueStore.default
 
-    /// Prefix of the active profile's keys. Starts as the signed-out (legacy) prefix, so keys
-    /// are unchanged until a profile switch.
-    private var keyPrefix = SyncableStore.legacyKeyPrefix
+    /// Prefix of the active profile's keys, starting on the launch profile (see
+    /// `ProfileBootstrap`). The signed-out profile's prefix is the legacy one.
+    private var keyPrefix = ActiveProfile.shared.current.iCloudKeyPrefix
 
     /// Switches pushes, pulls and external-change events to `storage`'s profile keys.
     public func activate(_ storage: ProfileStorage) {

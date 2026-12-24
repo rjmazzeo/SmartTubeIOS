@@ -23,9 +23,10 @@ public actor RSSFeedStore {
 
     // MARK: - Init
 
+    /// The shared instance starts on the launch profile (see `ProfileBootstrap`).
     private init() {
-        self.defaults = .standard
-        feeds = Self.load(from: .standard)
+        self.defaults = ActiveProfile.shared.current.defaults
+        feeds = Self.load(from: defaults)
     }
 
     /// Designated initializer for unit testing.

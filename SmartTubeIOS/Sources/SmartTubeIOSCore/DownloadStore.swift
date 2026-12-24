@@ -70,9 +70,9 @@ public final class DownloadStore {
 
     public private(set) var entries: [DownloadedVideo] = []
 
-    /// The active profile's downloads directory; the signed-out profile's is the legacy
-    /// `Documents/SmartTubeDownloads`, so behaviour is unchanged until a profile switch.
-    private var downloadsDirectory = ProfileStorage(profile: .signedOut).downloadsDirectory
+    /// The active profile's downloads directory, starting on the launch profile (see
+    /// `ProfileBootstrap`). The signed-out profile's is the legacy `Documents/SmartTubeDownloads`.
+    private var downloadsDirectory = ActiveProfile.shared.current.downloadsDirectory
 
     private var manifestURL: URL {
         downloadsDirectory.appendingPathComponent("manifest.json")

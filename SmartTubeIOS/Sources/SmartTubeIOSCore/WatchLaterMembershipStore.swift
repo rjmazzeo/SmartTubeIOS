@@ -18,7 +18,8 @@ import Observation
 @Observable
 @MainActor
 public final class WatchLaterMembershipStore {
-    public static let shared = WatchLaterMembershipStore()
+    /// Starts on the launch profile (see `ProfileBootstrap`).
+    public static let shared = WatchLaterMembershipStore(defaults: ActiveProfile.shared.current.defaults)
 
     nonisolated static let defaultsKey = "com.smarttube.watchLaterMembership"
 

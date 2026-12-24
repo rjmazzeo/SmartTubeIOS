@@ -6,6 +6,7 @@ extension AuthService {
     // MARK: - User info
 
     func fetchUserInfo() async throws {
+        let manager = tokenManager
         authLog.notice("fetchUserInfo() — calling validAccessToken()")
         let token = try await validAccessToken()
         authLog.notice("fetchUserInfo() — token len=\(token.count), calling InnerTube accounts_list API")
@@ -38,6 +39,10 @@ extension AuthService {
         if let bodyStr = String(data: data, encoding: .utf8) {
             authLog.notice("fetchUserInfo() — response: \(String(bodyStr.prefix(600)))")
         }
+        guard isActive(manager) else {
+            authLog.notice("fetchUserInfo() — account switched during the request, dropping it")
+            return
+        }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             authLog.error("fetchUserInfo() — JSON parse failed")
             return
@@ -68,6 +73,7 @@ extension AuthService {
             accountAvatarURL = channel.avatarURL
         }
         saveToKeychain()
+        await recordActiveAccountDetails()
     }
 
     /// Walk Android's AccountsList JSON path:

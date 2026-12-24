@@ -26,6 +26,9 @@ struct SmartTubeTVApp: App {
     init() {
         // #92: see AppEntry.swift's init() for why order matters here — settingsStore
         // must exist before deciding whether to configure Firebase at all.
+        // Multi-account: pick the launch profile before any store or service is created —
+        // SettingsStore, AuthService and the shared stores read it when they initialise.
+        ProfileBootstrap.activateLaunchProfile()
         let settingsStore = SettingsStore()
         CrashlyticsLogger.isEnabled =
             !settingsStore.settings.disableAnalytics && CrashlyticsLogger.hasFirebaseConfig
@@ -40,7 +43,10 @@ struct SmartTubeTVApp: App {
         }()
         let api = InnerTubeAPI(authToken: nil, poTokenProvider: poTokenProvider)
         _api = State(initialValue: api)
-        _authService = State(initialValue: AuthService())
+        let authService = AuthService()
+        _authService = State(initialValue: authService)
+        // Runs the one-time profile migration (if needed) and loads the saved accounts.
+        Task { @MainActor in await authService.startProfileServices(settingsStore: settingsStore) }
         _browseViewModel = State(initialValue: BrowseViewModel(api: api))
         _settingsStore = State(initialValue: settingsStore)
         #if ENABLE_DOWNLOADS

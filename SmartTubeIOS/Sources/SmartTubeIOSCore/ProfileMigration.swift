@@ -54,7 +54,7 @@ public struct ProfileMigration {
     /// legacy token snapshot; returns nil or throws when it can't (e.g. offline).
     public typealias GaiaIDResolver = @MainActor (TokenManager.Snapshot) async throws -> String?
 
-    static let completedKey = "smarttube_profile_migration_v1"
+    nonisolated static let completedKey = "smarttube_profile_migration_v1"
 
     private let legacyDefaults: UserDefaults
     private let keychainService: String

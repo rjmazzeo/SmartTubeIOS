@@ -36,11 +36,14 @@ public final class SettingsStore {
 
     private static let key = AppSettings.defaultsKey
 
-    /// The active profile's UserDefaults; `.standard` (the signed-out profile) until a switch.
-    private var defaults: UserDefaults = .standard
+    /// The active profile's UserDefaults.
+    private var defaults: UserDefaults
 
+    /// Loads the launch profile's settings (see `ProfileBootstrap`).
     public init() {
-        self.settings = Self.load(from: .standard)
+        let defaults = ActiveProfile.shared.current.defaults
+        self.defaults = defaults
+        self.settings = Self.load(from: defaults)
         // Reset settings to defaults when launched for UI testing so each test
         // suite starts from a clean, known state and prior runs cannot bleed in.
         if ProcessInfo.processInfo.arguments.contains("--uitesting-reset-settings") {

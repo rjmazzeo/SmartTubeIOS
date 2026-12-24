@@ -23,9 +23,10 @@ public actor SearchHistoryStore: UserDefaultsBackedStore {
     private var entries: [SearchHistoryEntry] = []
     var defaults: UserDefaults
 
+    /// The shared instance starts on the launch profile (see `ProfileBootstrap`).
     private init() {
-        self.defaults = .standard
-        if let loaded = Self.loadFrom(.standard) { entries = loaded }
+        self.defaults = ActiveProfile.shared.current.defaults
+        if let loaded = Self.loadFrom(self.defaults) { entries = loaded }
     }
 
     /// Designated initializer for unit testing. Pass a unique `suiteName` string

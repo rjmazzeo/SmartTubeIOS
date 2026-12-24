@@ -23,7 +23,8 @@ public struct LocalWatchHistoryEntry: Codable, Equatable, Sendable {
 @Observable
 @MainActor
 public final class LocalWatchHistoryStore {
-    public static let shared = LocalWatchHistoryStore()
+    /// Starts on the launch profile (see `ProfileBootstrap`).
+    public static let shared = LocalWatchHistoryStore(defaults: ActiveProfile.shared.current.defaults)
 
     public static let maxEntries = 300
     nonisolated static let defaultsKey = "com.smarttube.localWatchHistory"

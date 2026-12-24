@@ -1,4 +1,5 @@
 import Foundation
+import SmartTubeIOSCore
 import os
 
 // MARK: - YouTube Web Session Cookie Exchange
@@ -21,6 +22,23 @@ import os
 
 extension AuthService {
 
+    /// The Google account's numeric Gaia ID (tokeninfo `sub`, present because the token has
+    /// the `openid` scope). It identifies the account's profile. Nil if tokeninfo omits it.
+    func fetchGaiaID(token: String) async throws -> String? {
+        var components = URLComponents(string: "https://www.googleapis.com/oauth2/v3/tokeninfo")
+        components?.queryItems = [URLQueryItem(name: "access_token", value: token)]
+        guard let url = components?.url else { return nil }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let sub = json["sub"] as? String, !sub.isEmpty
+        else {
+            authLog.notice("fetchGaiaID() — no `sub` in tokeninfo (token lacks the openid scope?)")
+            return nil
+        }
+        return sub
+    }
+
     /// Exchanges the current OAuth2 access token for a YouTube.com SAPISID cookie.
     /// On success, sets `self.sapisid` to the extracted value.
     /// All errors are caught internally; this method never throws.
@@ -28,6 +46,7 @@ extension AuthService {
         // Use validAccessToken() so we refresh an expired token before making API calls.
         // This handles the case where accessToken was cleared at startup (expired) but
         // refreshToken is still valid — common after an overnight Mac restart.
+        let manager = tokenManager
         let token: String
         do {
             token = try await validAccessToken()
@@ -38,22 +57,10 @@ extension AuthService {
 
         authLog.notice("[cookies] Fetching YouTube web session cookies for SAPISIDHASH auth")
 
-        // Diagnostic + gaiaId extraction: tokeninfo returns `sub` (numeric Gaia ID) when `openid`
-        // scope is present. Required for the MultiBearer Multilogin request format.
-        if let infoURL = URL(string: "https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=\(token)"),
-            let (infoData, _) = try? await URLSession.shared.data(from: infoURL)
-        {
-            let infoStr = String(data: infoData, encoding: .utf8) ?? "<non-UTF8>"
-            authLog.notice("[cookies] tokeninfo=\(infoStr)")
-            // Extract gaiaId from `sub` claim (only present when openid scope is in token)
-            if let infoJSON = try? JSONSerialization.jsonObject(with: infoData) as? [String: Any],
-                let sub = infoJSON["sub"] as? String, !sub.isEmpty
-            {
-                gaiaId = sub
-                authLog.notice("[cookies] gaiaId=\(sub) — MultiBearer Multilogin enabled")
-            } else {
-                authLog.notice("[cookies] gaiaId not in tokeninfo — token missing openid scope; need re-sign-in")
-            }
+        // gaiaId (tokeninfo `sub`) is required for the MultiBearer Multilogin request format.
+        if gaiaId == nil, let sub = try? await fetchGaiaID(token: token) {
+            gaiaId = sub
+            authLog.notice("[cookies] gaiaId resolved — MultiBearer Multilogin enabled")
         }
 
         // Step 1 — get uberauth via OAuthLogin endpoint (no-redirect session)
@@ -84,7 +91,7 @@ extension AuthService {
             authLog.notice(
                 "[cookies] OAuthLogin did not redirect (HTTP \(code)) WWW-Authenticate=\(wwwAuth) — trying Multilogin fallback"
             )
-            await fetchSAPISIDViaMultilogin(token: token)
+            await fetchSAPISIDViaMultilogin(token: token, manager: manager)
             return
         }
 
@@ -108,9 +115,10 @@ extension AuthService {
         }
 
         authLog.notice("[cookies] ✅ SAPISID obtained — WEB_CREATOR SAPISIDHASH auth enabled")
+        guard isActive(manager) else { return }
         sapisid = sapisidCookie.value
         // Persist to Keychain so it survives app restarts — no re-fetch needed on next launch.
-        Task { await tokenManager.setSAPISID(sapisidCookie.value) }
+        Task { await manager.setSAPISID(sapisidCookie.value) }
     }
 
     // MARK: - Google Multilogin fallback
@@ -123,7 +131,7 @@ extension AuthService {
     /// - Body: " " (space) to force POST — Chromium pattern
     ///
     /// Reference: chromium/src/google_apis/gaia/gaia_auth_fetcher.cc StartOAuthMultilogin()
-    private func fetchSAPISIDViaMultilogin(token: String) async {
+    private func fetchSAPISIDViaMultilogin(token: String, manager: TokenManager) async {
         guard
             let url = URL(string: "https://accounts.google.com/oauth/multilogin?source=ChromiumBrowser&reuseCookies=0")
         else { return }
@@ -177,8 +185,9 @@ extension AuthService {
         }
 
         authLog.notice("[cookies] ✅ SAPISID obtained via Multilogin — WEB_CREATOR SAPISIDHASH auth enabled")
+        guard isActive(manager) else { return }
         sapisid = value
-        Task { await tokenManager.setSAPISID(value) }
+        Task { await manager.setSAPISID(value) }
     }
 }
 

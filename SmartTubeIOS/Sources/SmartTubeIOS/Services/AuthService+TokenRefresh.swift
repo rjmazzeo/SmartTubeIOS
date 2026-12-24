@@ -6,6 +6,7 @@ extension AuthService {
     // MARK: - Token refresh
 
     func refreshAccessToken(refreshToken: String, creds: YouTubeClientCredentials) async throws {
+        let manager = tokenManager
         var req = URLRequest(url: Self.tokenURL)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -18,6 +19,12 @@ extension AuthService {
 
         let (data, response) = try await URLSession.shared.data(for: req)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // The account switched while the request was in flight: drop the result. The other
+        // account refreshes again from its own refresh token when it is next active.
+        guard isActive(manager) else {
+            authLog.notice("refreshAccessToken: account switched during the request, dropping it")
+            return
+        }
 
         // Detect permanent refresh-token failures (revoked, expired, invalid credentials).
         // Google returns HTTP 400/401 with {"error":"invalid_grant"} or "invalid_client".

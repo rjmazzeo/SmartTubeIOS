@@ -59,6 +59,9 @@ struct AppEntry: App {
         // domains are DNS-blocked. CrashlyticsLogger.isEnabled must be set first so its
         // methods know to skip Crashlytics.crashlytics() instead of hitting the fatal
         // "default app not configured" error.
+        // Multi-account: pick the launch profile before any store or service is created —
+        // SettingsStore, AuthService and the shared stores read it when they initialise.
+        ProfileBootstrap.activateLaunchProfile()
         let settingsStore = SettingsStore()
         CrashlyticsLogger.isEnabled =
             !settingsStore.settings.disableAnalytics && CrashlyticsLogger.hasFirebaseConfig
@@ -73,7 +76,10 @@ struct AppEntry: App {
         }()
         let api = InnerTubeAPI(authToken: nil, poTokenProvider: poTokenProvider)
         _api = State(initialValue: api)
-        _authService = State(initialValue: AuthService())
+        let authService = AuthService()
+        _authService = State(initialValue: authService)
+        // Runs the one-time profile migration (if needed) and loads the saved accounts.
+        Task { @MainActor in await authService.startProfileServices(settingsStore: settingsStore) }
         let browseViewModel = BrowseViewModel(api: api)
         _browseViewModel = State(initialValue: browseViewModel)
         _settingsStore = State(initialValue: settingsStore)

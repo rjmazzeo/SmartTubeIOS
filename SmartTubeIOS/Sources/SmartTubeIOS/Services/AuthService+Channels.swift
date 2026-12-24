@@ -18,6 +18,7 @@ extension AuthService {
         accountName = channel.name
         accountAvatarURL = channel.avatarURL
         saveToKeychain()
+        Task { await recordActiveAccountDetails() }
     }
 
     /// accounts_list is only fetched at sign-in, so the list is empty after a relaunch.
@@ -41,7 +42,8 @@ extension AuthService {
     func setActivePageId(_ pageId: String?) {
         activePageId = pageId
         ActiveChannel.shared.set(pageId: pageId)
-        Task { await tokenManager.setPageId(pageId) }
+        let manager = tokenManager
+        Task { await manager.setPageId(pageId) }
         NotificationCenter.default.post(name: .activeChannelDidChange, object: nil)
     }
 

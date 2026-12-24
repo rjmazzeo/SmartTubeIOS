@@ -38,6 +38,10 @@ public final class AuthService {
     public internal(set) var channels: [YouTubeChannel] = []
     /// Selected Brand Account; nil = primary account. Mirrored into ActiveChannel.shared.
     public internal(set) var activePageId: String?
+    /// Every Google account (and later, kid profile) saved on this device.
+    public internal(set) var accounts: [SavedAccount] = []
+    /// The profile the app is running as; `.signedOut` when no account is active.
+    public internal(set) var activeProfile: ProfileID
     public var error: Error?
 
     /// Non-nil while waiting for the user to enter the code at youtube.com/activate.
@@ -83,7 +87,9 @@ public final class AuthService {
     // sign-in fails entirely. Removed. The Multilogin path remains blocked.
     var scope =
         "openid http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content https://www.googleapis.com/auth/youtube"
-    private var tokenRefreshTask: Task<Void, Never>?
+    var tokenRefreshTask: Task<Void, Never>?
+    /// The running one-time profile migration, so launch and a concurrent sign-in share it.
+    var migrationTask: Task<Void, Never>?
 
     // State persisted across foreground/background transitions so that the
     // poll loop can be restarted without re-requesting a device code.
@@ -92,7 +98,11 @@ public final class AuthService {
     private var currentCreds: YouTubeClientCredentials?
     private var isSigningIn: Bool = false
 
-    public let tokenManager: TokenManager
+    /// Keychain storage for the active profile's tokens; replaced on every account switch.
+    public internal(set) var tokenManager: TokenManager
+    let registry: AccountRegistry
+    /// Moves the user-data stores when the active account changes.
+    public let profileSwitcher = ProfileSwitcher()
 
     // MARK: - Static endpoint URLs (known-valid literals)
 
@@ -100,8 +110,12 @@ public final class AuthService {
     static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
     static let accountsListURL = URL(string: "https://www.youtube.com/youtubei/v1/account/accounts_list")!
 
-    public init() {
-        tokenManager = TokenManager()
+    /// Starts on the launch profile chosen by `ProfileBootstrap`. Before the one-time
+    /// migration has run, that is the signed-out profile, whose tokens are the legacy items.
+    public init(registry: AccountRegistry = .shared) {
+        self.registry = registry
+        activeProfile = ActiveProfile.shared.current.profile
+        tokenManager = TokenManager(profile: ActiveProfile.shared.current.profile)
         loadFromKeychain()
         // UI-testing override: treat the session as signed-in so the home feed
         // renders its full shelves (including the injected Shorts row) without
@@ -197,7 +211,6 @@ public final class AuthService {
 
     /// Call when the app returns to the foreground while a sign-in is in progress.
     public func handleForeground() {
-        guard !isSignedIn, accessToken == nil else { return }
         guard let pending = pendingActivation, pending.expiresAt > Date() else { return }
         guard let deviceCode = currentDeviceCode, let creds = currentCreds else { return }
         authLog.notice("handleForeground() — restarting poll immediately")
@@ -227,7 +240,17 @@ public final class AuthService {
         }
     }
 
+    /// Signs out of the active account and removes it from the device; the next saved
+    /// account (or the signed-out profile) becomes active. In-memory state clears at once;
+    /// the account switch finishes asynchronously.
     public func signOut() {
+        let removed = activeProfile
+        clearCurrentAccountSession()
+        Task { await self.finishSignOut(removing: removed) }
+    }
+
+    /// Clears the active account's tokens from memory and the Keychain.
+    func clearCurrentAccountSession() {
         pollTask?.cancel()
         pollTask = nil
         tokenRefreshTask?.cancel()

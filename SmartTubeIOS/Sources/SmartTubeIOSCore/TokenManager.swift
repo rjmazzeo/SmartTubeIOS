@@ -32,6 +32,9 @@ public actor TokenManager {
         public let sapisid: String?
         /// Selected Brand Account (nil = primary account).
         public let pageId: String?
+        /// This account's google.com / youtube.com cookies, saved while another account is
+        /// active (see `SessionCookieJar`).
+        public let webCookies: Data?
     }
 
     // MARK: - State
@@ -43,6 +46,7 @@ public actor TokenManager {
     private var accountAvatarURL: URL?
     private var sapisid: String?
     private var pageId: String?
+    private var webCookies: Data?
 
     private let service: String
     /// Prepended to every Keychain item name so each profile's tokens are separate.
@@ -71,7 +75,7 @@ public actor TokenManager {
     /// Every Keychain item name a TokenManager writes, without the profile prefix.
     static let itemKeys = [
         "st_access_token", "st_refresh_token", "st_token_expiry",
-        "st_account_name", "st_avatar_url", "st_sapisid", "st_page_id",
+        "st_account_name", "st_avatar_url", "st_sapisid", "st_page_id", "st_web_cookies",
     ]
 
     /// - Parameter profile: whose tokens to manage. `.signedOut` addresses the legacy
@@ -98,7 +102,9 @@ public actor TokenManager {
             accountAvatarURL: Self.kcGet(service: keychainService, key: prefix + "st_avatar_url")
                 .flatMap(URL.init(string:)),
             sapisid: Self.kcGet(service: keychainService, key: prefix + "st_sapisid"),
-            pageId: Self.kcGet(service: keychainService, key: prefix + "st_page_id")
+            pageId: Self.kcGet(service: keychainService, key: prefix + "st_page_id"),
+            webCookies: Self.kcGet(service: keychainService, key: prefix + "st_web_cookies")
+                .flatMap { Data(base64Encoded: $0) }
         )
         initialSnapshot = snap
         accessToken = snap.accessToken
@@ -108,6 +114,7 @@ public actor TokenManager {
         accountAvatarURL = snap.accountAvatarURL
         sapisid = snap.sapisid
         pageId = snap.pageId
+        webCookies = snap.webCookies
     }
 
     // MARK: - Reads
@@ -150,6 +157,13 @@ public actor TokenManager {
         Self.kcSet(service: service, key: keyPrefix + "st_page_id", value: value)
     }
 
+    public func currentWebCookies() -> Data? { webCookies }
+
+    public func setWebCookies(_ value: Data?) {
+        webCookies = value
+        Self.kcSet(service: service, key: keyPrefix + "st_web_cookies", value: value?.base64EncodedString())
+    }
+
     public func clearToken() {
         accessToken = nil
         refreshToken = nil
@@ -158,6 +172,7 @@ public actor TokenManager {
         accountAvatarURL = nil
         sapisid = nil
         pageId = nil
+        webCookies = nil
         deleteFromKeychain()
         continuation?.yield(.signedOut)
     }
@@ -168,7 +183,8 @@ public actor TokenManager {
         let fmt = ISO8601DateFormatter()
         Self.kcSet(service: service, key: keyPrefix + "st_access_token", value: accessToken)
         Self.kcSet(service: service, key: keyPrefix + "st_refresh_token", value: refreshToken)
-        Self.kcSet(service: service, key: keyPrefix + "st_token_expiry", value: tokenExpiry.map { fmt.string(from: $0) })
+        let expiry = tokenExpiry.map { fmt.string(from: $0) }
+        Self.kcSet(service: service, key: keyPrefix + "st_token_expiry", value: expiry)
         Self.kcSet(service: service, key: keyPrefix + "st_account_name", value: accountName)
         Self.kcSet(service: service, key: keyPrefix + "st_avatar_url", value: accountAvatarURL?.absoluteString)
     }

@@ -62,13 +62,10 @@ extension AuthService {
             guard !Task.isCancelled else { return }
 
             do {
-                try await exchangeDeviceCode(deviceCode: deviceCode, creds: creds)
-                authLog.notice("✅ Token exchanged — fetching user info")
-                try await fetchUserInfo()
+                let grant = try await exchangeDeviceCode(deviceCode: deviceCode, creds: creds)
+                authLog.notice("✅ Token exchanged — registering the account")
+                try await completeSignIn(with: grant)
                 authLog.notice("✅ Signed in as \(self.accountName ?? "unknown")")
-                // Fetch YouTube.com SAPISID cookie for WEB_CREATOR SAPISIDHASH auth.
-                // Best-effort: runs in background, failure doesn't block sign-in.
-                Task { await self.fetchYouTubeWebCookies() }
                 pendingActivation = nil
                 pollTask = nil
                 return
@@ -94,7 +91,16 @@ extension AuthService {
         authLog.notice("Poll loop cancelled")
     }
 
-    func exchangeDeviceCode(deviceCode: String, creds: YouTubeClientCredentials) async throws {
+    /// Tokens from a completed device-code sign-in, not yet tied to a profile.
+    struct TokenGrant {
+        let accessToken: String
+        let refreshToken: String?
+        let expiry: Date?
+    }
+
+    /// Exchanges the device code for tokens. Doesn't touch the current account's state:
+    /// the grant may belong to a different (added) account, which `completeSignIn` registers.
+    func exchangeDeviceCode(deviceCode: String, creds: YouTubeClientCredentials) async throws -> TokenGrant {
         var req = URLRequest(url: Self.tokenURL)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -125,13 +131,11 @@ extension AuthService {
 
         guard (200..<300).contains(statusCode) else { throw AuthError.tokenExchangeFailed }
 
-        accessToken = json["access_token"] as? String
-        if let r = json["refresh_token"] as? String { refreshToken = r }
-        if let exp = json["expires_in"] as? TimeInterval {
-            tokenExpiry = Date().addingTimeInterval(exp - 60)
-        }
-        isSignedIn = accessToken != nil
-        saveToKeychain()
-        scheduleProactiveRefresh()
+        guard let access = json["access_token"] as? String else { throw AuthError.tokenExchangeFailed }
+        return TokenGrant(
+            accessToken: access,
+            refreshToken: json["refresh_token"] as? String,
+            expiry: (json["expires_in"] as? TimeInterval).map { Date().addingTimeInterval($0 - 60) }
+        )
     }
 }

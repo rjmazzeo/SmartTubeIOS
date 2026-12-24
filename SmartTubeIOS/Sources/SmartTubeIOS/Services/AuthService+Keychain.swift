@@ -11,8 +11,10 @@ extension AuthService {
         let expiry = tokenExpiry
         let name = accountName
         let avatar = accountAvatarURL
+        // Capture the manager now: an account switch may replace it before the task runs.
+        let manager = tokenManager
         Task {
-            await tokenManager.setToken(
+            await manager.setToken(
                 access: access,
                 refresh: refresh,
                 expiry: expiry,
@@ -23,7 +25,11 @@ extension AuthService {
     }
 
     func loadFromKeychain() {
-        let snap = tokenManager.initialSnapshot
+        apply(tokenManager.initialSnapshot)
+    }
+
+    /// Makes `snap` (one profile's stored tokens) the in-memory auth state.
+    func apply(_ snap: TokenManager.Snapshot) {
         accessToken = snap.accessToken
         refreshToken = snap.refreshToken
         tokenExpiry = snap.tokenExpiry
@@ -50,7 +56,15 @@ extension AuthService {
         }
     }
 
+    /// Whether `manager` still holds the active account's tokens. Async work started for
+    /// one account checks this before writing its result, so a switch mid-request never
+    /// applies account A's response to account B.
+    func isActive(_ manager: TokenManager) -> Bool {
+        manager === tokenManager
+    }
+
     func clearKeychain() {
-        Task { await tokenManager.clearToken() }
+        let manager = tokenManager
+        Task { await manager.clearToken() }
     }
 }

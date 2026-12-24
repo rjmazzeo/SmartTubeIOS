@@ -45,6 +45,15 @@ public actor AccountRegistry {
         self.init(defaults: UserDefaults(suiteName: suiteName) ?? .standard, keychainService: keychainService)
     }
 
+    /// The active profile stored in `defaults`, read synchronously at launch before any
+    /// store or service is created (see `ProfileBootstrap`).
+    public nonisolated static func storedActiveProfile(in defaults: UserDefaults = .standard) -> ProfileID {
+        guard let data = defaults.data(forKey: defaultsKey),
+            let state = try? JSONDecoder().decode(State.self, from: data)
+        else { return .signedOut }
+        return state.activeProfile
+    }
+
     // MARK: - Reads
 
     /// Saved profiles in the order they were added.

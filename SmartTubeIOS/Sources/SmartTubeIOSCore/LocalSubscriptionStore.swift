@@ -26,9 +26,10 @@ public actor LocalSubscriptionStore: UserDefaultsBackedStore {
 
     // MARK: - Init
 
+    /// The shared instance starts on the launch profile (see `ProfileBootstrap`).
     private init() {
-        self.defaults = .standard
-        if let loaded = Self.loadFrom(.standard) { channels = loaded }
+        self.defaults = ActiveProfile.shared.current.defaults
+        if let loaded = Self.loadFrom(self.defaults) { channels = loaded }
     }
 
     /// Designated initializer for unit testing.
