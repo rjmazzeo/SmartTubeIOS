@@ -453,12 +453,10 @@ extension PlaybackViewModel {
         #endif
 
         // Local-file fast path — bypass all network fetches for downloaded videos.
-        // The path must be inside Documents/SmartTubeDownloads/ to prevent path-traversal
-        // from a crafted Video object.
+        // The path must be inside the active profile's downloads directory to prevent
+        // path-traversal from a crafted Video object.
         if let localURL = video.localFileURL {
-            let downloadsDir = FileManager.default
-                .urls(for: .documentDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("SmartTubeDownloads").path
+            let downloadsDir = ActiveProfile.shared.current.downloadsDirectory.path
             if localURL.path.hasPrefix(downloadsDir),
                 FileManager.default.fileExists(atPath: localURL.path)
             {

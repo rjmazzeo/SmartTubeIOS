@@ -34,7 +34,7 @@ public final class SettingsStore {
     /// PlayerRouter (the only reader) is `#if os(iOS)`.
     public var useTOSPlayerOnIOS: Bool = true
 
-    private static let key = "smarttube_app_settings"
+    private static let key = AppSettings.defaultsKey
 
     /// The active profile's UserDefaults; `.standard` (the signed-out profile) until a switch.
     private var defaults: UserDefaults = .standard

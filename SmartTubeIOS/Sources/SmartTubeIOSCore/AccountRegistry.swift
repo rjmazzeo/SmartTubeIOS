@@ -39,6 +39,12 @@ public actor AccountRegistry {
         }
     }
 
+    /// Test initializer: an isolated registry in the `suiteName` UserDefaults suite. Takes the
+    /// suite name (Sendable) rather than a UserDefaults so it can be called from any isolation.
+    init(suiteName: String, keychainService: String) {
+        self.init(defaults: UserDefaults(suiteName: suiteName) ?? .standard, keychainService: keychainService)
+    }
+
     // MARK: - Reads
 
     /// Saved profiles in the order they were added.

@@ -5,6 +5,9 @@ import SwiftUI
 
 /// Persisted app-wide preferences (mirrors Android `PlayerData`, `MainUIData`, `GeneralData`, etc.).
 public struct AppSettings: Codable {
+
+    /// UserDefaults key the settings JSON is stored under (in the active profile's defaults).
+    public static let defaultsKey = "smarttube_app_settings"
     // MARK: Player
     public var preferredQuality: VideoQuality
     public var playbackSpeed: Double

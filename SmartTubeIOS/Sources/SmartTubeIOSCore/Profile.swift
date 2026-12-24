@@ -145,6 +145,20 @@ public struct ProfileStorage: Sendable, Hashable {
         downloadsDirectory(documents: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0])
     }
 
+    /// Every UserDefaults key that holds a profile's user data. Profile migration moves
+    /// exactly these out of `UserDefaults.standard`; anything else (crash diagnostics,
+    /// Spotlight bookkeeping, the SponsorBlock anonymous ID, the account registry) stays app-wide.
+    public static let userDataKeys: [String] = [
+        AppSettings.defaultsKey,
+        LocalSubscriptionStore.defaultsKey,
+        SearchHistoryStore.defaultsKey,
+        VideoStateStore.defaultsKey,
+        CurrentQueueStore.defaultsKey,
+        RSSFeedStore.udKey,
+        LocalWatchHistoryStore.defaultsKey,
+        WatchLaterMembershipStore.defaultsKey,
+    ]
+
     /// Prefix for this profile's iCloud key-value keys. Account profiles are namespaced by
     /// Gaia ID, so a profile syncs between devices signed in to the same Google account.
     public var iCloudKeyPrefix: String {
