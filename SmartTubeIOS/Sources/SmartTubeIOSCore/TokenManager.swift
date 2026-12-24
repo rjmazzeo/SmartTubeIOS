@@ -45,6 +45,9 @@ public actor TokenManager {
     private var pageId: String?
 
     private let service: String
+    /// Prepended to every Keychain item name so each profile's tokens are separate.
+    /// Empty for the legacy (pre-multi-account) items.
+    private let keyPrefix: String
 
     // MARK: - Stream
 
@@ -62,8 +65,21 @@ public actor TokenManager {
 
     // MARK: - Init
 
-    public init(keychainService: String = "com.smarttube.auth") {
+    /// The Keychain service shared by every profile's items.
+    public static let defaultKeychainService = "com.smarttube.auth"
+
+    /// Every Keychain item name a TokenManager writes, without the profile prefix.
+    static let itemKeys = [
+        "st_access_token", "st_refresh_token", "st_token_expiry",
+        "st_account_name", "st_avatar_url", "st_sapisid", "st_page_id",
+    ]
+
+    /// - Parameter profile: whose tokens to manage. `.signedOut` addresses the legacy
+    ///   un-prefixed items written before multi-account support (only the migration reads them).
+    public init(keychainService: String = TokenManager.defaultKeychainService, profile: ProfileID = .signedOut) {
         service = keychainService
+        let prefix = ProfileStorage(profile: profile).keychainKeyPrefix
+        keyPrefix = prefix
 
         var cont: AsyncStream<Update>.Continuation!
         let stream = AsyncStream<Update> { cont = $0 }
@@ -71,18 +87,18 @@ public actor TokenManager {
         continuation = cont
 
         let snap = Snapshot(
-            accessToken: Self.kcGet(service: keychainService, key: "st_access_token"),
-            refreshToken: Self.kcGet(service: keychainService, key: "st_refresh_token"),
+            accessToken: Self.kcGet(service: keychainService, key: prefix + "st_access_token"),
+            refreshToken: Self.kcGet(service: keychainService, key: prefix + "st_refresh_token"),
             tokenExpiry: {
-                guard let s = Self.kcGet(service: keychainService, key: "st_token_expiry")
+                guard let s = Self.kcGet(service: keychainService, key: prefix + "st_token_expiry")
                 else { return nil }
                 return ISO8601DateFormatter().date(from: s)
             }(),
-            accountName: Self.kcGet(service: keychainService, key: "st_account_name"),
-            accountAvatarURL: Self.kcGet(service: keychainService, key: "st_avatar_url")
+            accountName: Self.kcGet(service: keychainService, key: prefix + "st_account_name"),
+            accountAvatarURL: Self.kcGet(service: keychainService, key: prefix + "st_avatar_url")
                 .flatMap(URL.init(string:)),
-            sapisid: Self.kcGet(service: keychainService, key: "st_sapisid"),
-            pageId: Self.kcGet(service: keychainService, key: "st_page_id")
+            sapisid: Self.kcGet(service: keychainService, key: prefix + "st_sapisid"),
+            pageId: Self.kcGet(service: keychainService, key: prefix + "st_page_id")
         )
         initialSnapshot = snap
         accessToken = snap.accessToken
@@ -126,12 +142,12 @@ public actor TokenManager {
     /// is available on the next launch without requiring a fresh cookie exchange.
     public func setSAPISID(_ value: String?) {
         sapisid = value
-        Self.kcSet(service: service, key: "st_sapisid", value: value)
+        Self.kcSet(service: service, key: keyPrefix + "st_sapisid", value: value)
     }
 
     public func setPageId(_ value: String?) {
         pageId = value
-        Self.kcSet(service: service, key: "st_page_id", value: value)
+        Self.kcSet(service: service, key: keyPrefix + "st_page_id", value: value)
     }
 
     public func clearToken() {
@@ -150,19 +166,26 @@ public actor TokenManager {
 
     private func persistToKeychain() {
         let fmt = ISO8601DateFormatter()
-        Self.kcSet(service: service, key: "st_access_token", value: accessToken)
-        Self.kcSet(service: service, key: "st_refresh_token", value: refreshToken)
-        Self.kcSet(service: service, key: "st_token_expiry", value: tokenExpiry.map { fmt.string(from: $0) })
-        Self.kcSet(service: service, key: "st_account_name", value: accountName)
-        Self.kcSet(service: service, key: "st_avatar_url", value: accountAvatarURL?.absoluteString)
+        Self.kcSet(service: service, key: keyPrefix + "st_access_token", value: accessToken)
+        Self.kcSet(service: service, key: keyPrefix + "st_refresh_token", value: refreshToken)
+        Self.kcSet(service: service, key: keyPrefix + "st_token_expiry", value: tokenExpiry.map { fmt.string(from: $0) })
+        Self.kcSet(service: service, key: keyPrefix + "st_account_name", value: accountName)
+        Self.kcSet(service: service, key: keyPrefix + "st_avatar_url", value: accountAvatarURL?.absoluteString)
     }
 
     private func deleteFromKeychain() {
-        for key in [
-            "st_access_token", "st_refresh_token", "st_token_expiry",
-            "st_account_name", "st_avatar_url", "st_sapisid", "st_page_id",
-        ] {
-            Self.kcDelete(service: service, key: key)
+        Self.deleteAll(keychainService: service, keyPrefix: keyPrefix)
+    }
+
+    /// Removes every Keychain item of `profile` without loading it, e.g. when an inactive
+    /// account is removed from the device.
+    public static func deleteAll(keychainService: String = defaultKeychainService, profile: ProfileID) {
+        deleteAll(keychainService: keychainService, keyPrefix: ProfileStorage(profile: profile).keychainKeyPrefix)
+    }
+
+    private static func deleteAll(keychainService: String, keyPrefix: String) {
+        for key in itemKeys {
+            kcDelete(service: keychainService, key: keyPrefix + key)
         }
     }
 
