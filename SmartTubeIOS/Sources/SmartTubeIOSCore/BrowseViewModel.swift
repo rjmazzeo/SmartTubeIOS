@@ -127,6 +127,15 @@ public final class BrowseViewModel {
                     self.loadContent(refresh: true, source: "channelSwitch")
                 }
             })
+        hideObserverTasks.append(
+            Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: .feedSettingsDidChange) {
+                    // Only reload a feed that has been shown; an idle instance loads on demand.
+                    guard let self, self.loadedAt != nil || !self.videoGroups.isEmpty else { continue }
+                    await LocalSubscriptionFeedCache.shared.invalidateAll()
+                    self.loadContent(refresh: true, source: "settingsChanged")
+                }
+            })
     }
 
     public func removeVideo(id: String) {
@@ -272,15 +281,15 @@ public final class BrowseViewModel {
         fetchTask = Task { await fetchNextPage(for: currentSection) }
     }
 
-    /// Refreshes the current section's feed if the last successful fetch was more than
-    /// `threshold` seconds ago (default 15 min). No-op while a fetch is already in flight.
-    public func refreshIfStale(threshold: TimeInterval = 15 * 60) {
-        guard !isLoading else { return }
-        let age = loadedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+    /// Refreshes the current section's feed if the last fetch was more than `threshold`
+    /// seconds ago. No-op while a fetch is in flight or before the first load (the
+    /// initial load is owned by the view).
+    public func refreshIfStale(threshold: TimeInterval) {
+        guard !isLoading, let loadedAt else { return }
+        let age = Date().timeIntervalSince(loadedAt)
         guard age > threshold else { return }
-        let ageDesc = age.isFinite ? "\(Int(age))s" : "never loaded"
         browseLog.notice(
-            "refreshIfStale: age=\(ageDesc) > threshold=\(Int(threshold))s — refreshing \(currentSection.title)")
+            "refreshIfStale: age=\(Int(age))s > threshold=\(Int(threshold))s — refreshing \(currentSection.title)")
         loadContent(refresh: true, source: "refreshIfStale")
     }
 

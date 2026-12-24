@@ -182,6 +182,15 @@ public final class HomeViewModel {
                     self.load()
                 }
             })
+        hideObserverTasks.append(
+            Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: .feedSettingsDidChange) {
+                    // Only reload shelves that have been loaded; sign-in owns the first load.
+                    guard let self, self.loadedAt != nil else { continue }
+                    await LocalSubscriptionFeedCache.shared.invalidateAll()
+                    self.load()
+                }
+            })
     }
 
     public func removeVideo(id: String) {
@@ -292,14 +301,13 @@ public final class HomeViewModel {
         }
     }
 
-    /// Refreshes both shelves if the last successful load was more than
-    /// `threshold` seconds ago (default 15 min). No-op while loading.
-    public func refreshIfStale(threshold: TimeInterval = 15 * 60) {
-        guard !isRefreshing else { return }
-        let age = loadedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+    /// Refreshes both shelves if the last successful load was more than `threshold`
+    /// seconds ago. No-op while loading or before the first load (sign-in owns that).
+    public func refreshIfStale(threshold: TimeInterval) {
+        guard !isRefreshing, let loadedAt else { return }
+        let age = Date().timeIntervalSince(loadedAt)
         guard age > threshold else { return }
-        let ageDesc = age.isFinite ? "\(Int(age))s" : "never loaded"
-        homeLog.notice("refreshIfStale: age=\(ageDesc) — reloading shelves")
+        homeLog.notice("refreshIfStale: age=\(Int(age))s — reloading shelves")
         load()
     }
 

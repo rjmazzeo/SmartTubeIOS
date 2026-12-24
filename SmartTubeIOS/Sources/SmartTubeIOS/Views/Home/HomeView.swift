@@ -33,6 +33,9 @@ public struct HomeView: View {
     /// same lifetime as a search filter rather than a durable preference.
     @State private var subscriptionsChannelFilter: String? = nil
     @State private var showSignIn = false
+    /// Set when a detail is pushed so the feed's next `onAppear` (the pop) skips the
+    /// staleness refresh and the user keeps their place.
+    @State private var returningFromDetail = false
     @State private var queueVideosCount: Int = 0
     // Auto-retry tracking: record the type-specific video count at the moment a
     // scroll trigger fires so onChange can detect whether the next page helped.
@@ -48,6 +51,7 @@ public struct HomeView: View {
     @State private var nonShortsCountAtTrigger = 0
     #if os(tvOS)
     @FocusState private var focusedSection: BrowseSection?
+    @FocusState private var isRefreshFocused: Bool
     #endif
     private var visibleSections: [BrowseSection] {
         let types = store.settings.enabledSections
@@ -133,6 +137,21 @@ public struct HomeView: View {
                 ?? BrowseSection(id: type.rawValue, title: type.defaultTitle, type: type)
         }
         #endif
+        .onChange(of: isShowingDetail) { _, showing in
+            if showing { returningFromDetail = true }
+        }
+        .onAppear {
+            // Coming back from a video or channel keeps the user's place; coming back
+            // to the tab refreshes a feed older than the "Refresh Feed After" setting.
+            if returningFromDetail {
+                returningFromDetail = false
+            } else {
+                refreshVisibleFeedIfStale()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, !isShowingDetail { refreshVisibleFeedIfStale() }
+        }
         .onChange(of: visibleSections) { _, newSections in
             if !newSections.contains(selectedSection), let first = newSections.first {
                 selectedSection = first
@@ -174,6 +193,9 @@ public struct HomeView: View {
             ForEach(visibleSections) { section in
                 chipButton(section: section)
             }
+            Spacer(minLength: 8)
+            // No pull-to-refresh on tvOS; this sits in the chips' focus row.
+            refreshButton
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -201,6 +223,49 @@ public struct HomeView: View {
         }
         .accessibilityIdentifier("home.chipBar")
         #endif
+    }
+
+    #if os(tvOS)
+    /// Reloads the visible feed now, regardless of its age.
+    private var refreshButton: some View {
+        Button(action: refreshVisibleFeed) {
+            Image(systemName: AppSymbol.refresh)
+                .font(.headline)
+                .padding(12)
+                .background(
+                    isRefreshFocused ? Color.primary : Color.secondary.opacity(0.15),
+                    in: Circle()
+                )
+                .foregroundStyle(
+                    isRefreshFocused ? Color(white: colorScheme == .dark ? 0 : 1) : Color.primary
+                )
+                .focusEffectDisabled()
+        }
+        .buttonStyle(.borderless)
+        .scaleEffect(isRefreshFocused ? 1.12 : 1.0)
+        .animation(.easeInOut(duration: 0.15), value: isRefreshFocused)
+        .focused($isRefreshFocused)
+        .accessibilityLabel(Text("Refresh"))
+        .accessibilityIdentifier("home.refreshButton")
+    }
+    #endif
+
+    /// Reloads the visible feed, dropping the local subscription cache so signed-out
+    /// Subscriptions refetch too. Ignored while that feed is already loading.
+    private func refreshVisibleFeed() {
+        if selectedSection.type == .home {
+            guard !homeVM.isRefreshing else { return }
+            Task {
+                await LocalSubscriptionFeedCache.shared.invalidateAll()
+                homeVM.load()
+            }
+        } else {
+            guard !sectionVM.isLoading else { return }
+            Task {
+                await LocalSubscriptionFeedCache.shared.invalidateAll()
+                sectionVM.loadContent(refresh: true, source: "refreshButton")
+            }
+        }
     }
 
     private func chipButton(section: BrowseSection) -> some View {
@@ -262,6 +327,20 @@ public struct HomeView: View {
         .animation(.easeInOut(duration: 0.15), value: selectedSection)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         #endif
+    }
+
+    /// True while a video, playlist or channel is pushed on top of the feed.
+    private var isShowingDetail: Bool {
+        selectedVideo != nil || selectedPlaylist != nil || channelDestination != nil
+    }
+
+    private func refreshVisibleFeedIfStale() {
+        let threshold = FeedFreshness.maxAge(minutes: store.settings.feedMaxAgeMinutes)
+        if selectedSection.type == .home {
+            homeVM.refreshIfStale(threshold: threshold)
+        } else {
+            sectionVM.refreshIfStale(threshold: threshold)
+        }
     }
 
     private func select(_ section: BrowseSection) {

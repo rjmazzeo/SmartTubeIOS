@@ -57,6 +57,9 @@ public struct AppSettings: Codable {
     public var hideWatchedVideos: Bool
     /// Removes videos marked as most relevant from the Subscriptions feed.
     public var hideMostRelevantSection: Bool
+    /// Minutes a loaded feed is shown before it's reloaded (on resume or returning to Home).
+    /// One of `FeedFreshness.maxAgeChoices`.
+    public var feedMaxAgeMinutes: Int
     /// 0.0...1.0 — how far into a video counts as "watched" for `hideWatchedVideos`.
     public var hideWatchedThreshold: Double
     /// #107/#143: opts the app out of iOS 26's Liquid Glass tab bar. Apple's documented
@@ -288,6 +291,7 @@ public struct AppSettings: Codable {
         highResThumbnails = false
         hideWatchedVideos = false
         hideMostRelevantSection = false
+        feedMaxAgeMinutes = FeedFreshness.defaultMaxAgeMinutes
         hideWatchedThreshold = 0.9
         disableLiquidGlass = false
         disableAnalytics = false
@@ -381,6 +385,7 @@ extension AppSettings {
         case highResThumbnails
         case hideWatchedVideos
         case hideMostRelevantSection
+        case feedMaxAgeMinutes
         case hideWatchedThreshold
         case disableLiquidGlass
         case disableAnalytics
@@ -439,6 +444,7 @@ extension AppSettings {
         hideWatchedVideos = c.safeDecode(Bool.self, forKey: .hideWatchedVideos, default: d.hideWatchedVideos)
         hideMostRelevantSection = c.safeDecode(
             Bool.self, forKey: .hideMostRelevantSection, default: d.hideMostRelevantSection)
+        feedMaxAgeMinutes = c.safeDecode(Int.self, forKey: .feedMaxAgeMinutes, default: d.feedMaxAgeMinutes)
         hideWatchedThreshold = c.safeDecode(
             Double.self, forKey: .hideWatchedThreshold, default: d.hideWatchedThreshold)
         disableLiquidGlass = c.safeDecode(Bool.self, forKey: .disableLiquidGlass, default: d.disableLiquidGlass)

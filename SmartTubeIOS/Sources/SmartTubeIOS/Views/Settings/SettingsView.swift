@@ -22,6 +22,9 @@ public struct SettingsView: View {
     /// seen the tab switch away and back.
     @State private var isUnlocked = false
     @State private var parentalControlsSheetMode: ParentalControlsMode?
+    /// Settings as they were when this screen appeared; compared on leaving to decide
+    /// whether the feeds need reloading.
+    @State private var settingsOnAppear: Data?
 
     public init() {}
 
@@ -33,9 +36,21 @@ public struct SettingsView: View {
                 settingsForm
             }
         }
+        .onAppear { settingsOnAppear = Self.snapshot(store.settings) }
         .onDisappear {
             if store.settings.settingsPINHash != nil { isUnlocked = false }
+            // Feeds reload once, on leaving Settings, rather than on every toggle.
+            if Self.snapshot(store.settings) != settingsOnAppear {
+                NotificationCenter.default.post(name: .feedSettingsDidChange, object: nil)
+            }
         }
+    }
+
+    /// `AppSettings` isn't `Equatable`; a key-sorted encoding compares the whole value.
+    private static func snapshot(_ settings: AppSettings) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try? encoder.encode(settings)
     }
 
     private var settingsForm: some View {
@@ -321,6 +336,15 @@ public struct SettingsView: View {
             .disabled(store.settings.compactThumbnails)
             .accessibilityIdentifier("settings.gridColumnsLandscapePicker")
             #endif
+            SettingsPicker("Refresh Feed After", selection: $store.settings.feedMaxAgeMinutes) {
+                ForEach(FeedFreshness.maxAgeChoices, id: \.self) { minutes in
+                    Text(
+                        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+                    )
+                    .tag(minutes)
+                }
+            }
+            .accessibilityIdentifier("settings.feedMaxAgePicker")
             Toggle("Hide Shorts", isOn: $store.settings.hideShorts)
                 .accessibilityIdentifier("settings.hideShortsToggle")
             Toggle("Hide Live Shorts", isOn: $store.settings.hideLiveShorts)
