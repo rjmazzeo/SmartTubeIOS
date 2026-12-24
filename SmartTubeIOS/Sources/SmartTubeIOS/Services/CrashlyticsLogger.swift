@@ -17,6 +17,14 @@ public struct CrashlyticsLogger: Sendable {
     /// is a fatal error, not a silent no-op.
     public nonisolated(unsafe) static var isEnabled = true
 
+    /// `true` when the app bundle contains a `GoogleService-Info.plist`. The plist is
+    /// gitignored, so personal/local builds may not have one; `FirebaseApp.configure()`
+    /// is fatal without it, so the app entry points only configure Firebase when this
+    /// is `true` and otherwise run with Crashlytics disabled.
+    public static var hasFirebaseConfig: Bool {
+        Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil
+    }
+
     /// Short identifier (8 hex chars) generated once per app session, independent of
     /// `isEnabled` — it's shown in the Stats for Nerds debug overlay purely as a local
     /// reference number even when analytics reporting is off.
