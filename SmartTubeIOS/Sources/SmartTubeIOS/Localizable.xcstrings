@@ -395,6 +395,9 @@
     "%@ — Undo" : {
 
     },
+    "%@ · Child account" : {
+
+    },
     "%@ %lld percent" : {
       "localizations" : {
         "en" : {
@@ -4371,7 +4374,13 @@
         }
       }
     },
+    "Channels" : {
+
+    },
     "Chapters" : {
+
+    },
+    "Child account" : {
 
     },
     "Chinese (Simplified)" : {
@@ -5535,6 +5544,9 @@
       }
     },
     "Could Not Update Playlist" : {
+
+    },
+    "Couldn't check that this video is allowed for this account. Try again." : {
 
     },
     "Current Queue" : {
@@ -21362,6 +21374,9 @@
         }
       }
     },
+    "Sign in to YouTube" : {
+
+    },
     "Sign in with Google" : {
       "comment" : "Settings button when user is not signed in",
       "extractionState" : "manual",
@@ -23774,6 +23789,9 @@
         }
       }
     },
+    "This video isn't available for this account." : {
+
+    },
     "This video will be removed from your device. You can re-download it from the player." : {
       "localizations" : {
         "ar" : {
@@ -26183,6 +26201,9 @@
 
     },
     "Watched threshold: %lld%%" : {
+
+    },
+    "Watching" : {
 
     },
     "When a PIN is set, it must be entered every time this Settings screen is opened." : {
