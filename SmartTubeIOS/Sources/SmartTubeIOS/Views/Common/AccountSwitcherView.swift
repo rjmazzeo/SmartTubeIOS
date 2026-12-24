@@ -8,7 +8,6 @@ import SwiftUI
 //
 // Only the active account's channels are known (accounts_list needs that account's token),
 // so other accounts show a single row that switches to them and their last-used channel.
-// Adding and switching accounts is tvOS-only for now (`AuthService.supportsMultipleAccounts`).
 
 struct AccountSwitcherView: View {
     @Environment(AuthService.self) private var auth
@@ -78,33 +77,28 @@ struct AccountSwitcherView: View {
         }
     }
 
-    @ViewBuilder
     private func inactiveAccountRow(_ account: SavedAccount) -> some View {
-        if AuthService.supportsMultipleAccounts {
-            Button {
-                Task { await auth.switchTo(account: account.id) }
-            } label: {
-                row(
-                    name: account.name, avatarURL: account.avatarURL,
-                    subtitle: String(localized: "Switch to this account", bundle: .module), isSelected: false)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("accounts.switch.\(account.id.rawValue)")
+        Button {
+            Task { await auth.switchTo(account: account.id) }
+        } label: {
+            row(
+                name: account.name, avatarURL: account.avatarURL,
+                subtitle: String(localized: "Switch to this account", bundle: .module), isSelected: false)
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("accounts.switch.\(account.id.rawValue)")
     }
 
     private var actionsSection: some View {
         Section {
-            if AuthService.supportsMultipleAccounts || !auth.isSignedIn {
-                Button {
-                    showSignIn = true
-                } label: {
-                    Label(
-                        auth.isSignedIn ? "Add Account" : "Sign in with Google",
-                        systemImage: AppSymbol.personAdd)
-                }
-                .accessibilityIdentifier("accounts.addAccount")
+            Button {
+                showSignIn = true
+            } label: {
+                Label(
+                    auth.isSignedIn ? "Add Account" : "Sign in with Google",
+                    systemImage: AppSymbol.personAdd)
             }
+            .accessibilityIdentifier("accounts.addAccount")
             if auth.isSignedIn {
                 Button(role: .destructive) {
                     Task { await auth.signOutCurrentAccount() }

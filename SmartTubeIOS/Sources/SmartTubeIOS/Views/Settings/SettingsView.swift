@@ -127,11 +127,7 @@ public struct SettingsView: View {
                 NavigationLink {
                     AccountSwitcherView()
                 } label: {
-                    if AuthService.supportsMultipleAccounts {
-                        LabeledContent("Accounts & Channels", value: auth.activeChannel?.name ?? "")
-                    } else {
-                        LabeledContent("Channel", value: auth.activeChannel?.name ?? "")
-                    }
+                    LabeledContent("Accounts & Channels", value: auth.activeChannel?.name ?? "")
                 }
                 .accessibilityIdentifier("settings.channelLink")
                 Button("Sign Out", role: .destructive) { auth.signOut() }

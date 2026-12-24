@@ -1,6 +1,6 @@
 # Multi-account profiles — implementation plan
 
-Date: 2026-12-23 · Status: in progress — Phases 1–5 done (tvOS usable) (branch `feat/multi-account-profiles`)
+Date: 2026-12-23 · Status: in progress — Phases 1–7 done (tvOS and iOS usable) (branch `feat/multi-account-profiles`)
 
 **Platform priority:** tvOS first, iOS second. macOS Catalyst only has to keep building (no
 Catalyst-specific UI or testing). The Share/Safari extensions and the Download widget are out of scope.
@@ -137,6 +137,13 @@ public func signOutAllAccounts() async       // D5
 
 ### Web session isolation
 
+> **As built (Phase 6, 2026-12-23):** the fallback was chosen instead of per-identifier
+> `WKWebsiteDataStore`s. The players already copy HTTPCookieStorage's account cookies into
+> `WKWebsiteDataStore.default()` before every load, so `WebSessionCookies` saves, clears and
+> restores the Google/YouTube cookies of *both* stores as one set per account on each switch.
+> No WebKit call site changed, so no lint rule and no spike were needed. If per-account WebKit
+> stores are ever wanted (e.g. for faster switches), the original design below still applies.
+
 **tvOS has no WebKit**, so the tvOS release only needs the URLSession cookie save-and-restore below.
 WebKit isolation is iOS-only and comes in its own later phase.
 
@@ -218,7 +225,7 @@ queued, not interleaved.
 | 4. Auth multi-account | Gaia ID persistence, `accounts`, add/switch/sign-out APIs, URLSession cookie save and restore, `ProfileSwitcher`. | Unit tests with a fake token endpoint: add second account, duplicate Gaia ID, sign-out current → next, sign-out all → signedOut. |
 | 5. tvOS UI | "Who's watching?" launch picker, `AccountSwitcherView` in tvOS Settings (focus-driven), `.activeProfileDidChange` listeners. | `just build-tvos`; tvOS smoke UI test with `--uitesting-fake-accounts=2`: picker appears and focuses last-used, Settings lists 2 accounts; manual check on Apple TV with two real accounts. **First usable release.** |
 | 6. iOS web session isolation | Spike: `WKWebsiteDataStore(forIdentifier:)` with the TOS player and `__Secure-YT_TVFAS`, then `WebSessionStore.current` adopted by all five WebKit users, lint rule, WebKit cookie migration step. | `just build`; manual: TOS player plays as A, switch → B's identity (like state, history). |
-| 7. iOS UI | `AccountSwitcherView` in iOS Settings, avatar quick-switch menu, Spotlight re-index on switch. | iOS smoke UI test with `--uitesting-fake-accounts=2`. |
+| 7. iOS UI | `AccountSwitcherView` in iOS Settings, avatar quick-switch menu, Spotlight re-index on switch. | iOS smoke UI test with `--uitesting-fake-accounts=2`. *As built: iOS uses the same Settings switcher; playback stops before a switch and the tab view is rebuilt per account. The avatar quick-switch menu was not built: the iOS UI has no avatar to attach it to.* |
 | 8. Supervised Google accounts | Spike: device-code sign-in with a Family Link account (are the scopes granted, does a parent approval step appear, does `accounts_list`/tokeninfo identify it as supervised, does the SAPISID exchange work). Then detect the account as `.supervised`, hide unavailable features (comments, uploads, Brand Accounts), and apply the **no-anonymous-fallback** policy (below). | Manual check with a real Family Link account on Apple TV; unit tests for detection parsing and the policy. |
 | 9. Kid profiles | Spike: capture how the YouTube TV app lists and activates a parent's kid profiles (InnerTube endpoint, client name such as a kids TV client, and the header or context field carrying the kid identity). Then: `ProfileID` = `<parentGaia>.kid.<kidId>`, list kid profiles under the parent in the switcher and tvOS picker, and route requests through the kid identity. The kid shares the parent's tokens but has its own local data (D3). Removing the parent removes its kids. | Manual check on Apple TV with a parent that has one kid profile; unit tests for parsing and parent-removal cascade. |
 | 10. Docs | `docs/architecture.md` auth/profile section, `CONTEXT.md` glossary (Profile, SavedAccount, Brand Account, supervised account, kid profile), how-to for testing with 2 accounts. | Docs reviewed. |

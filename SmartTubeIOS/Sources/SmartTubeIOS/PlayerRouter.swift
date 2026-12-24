@@ -34,6 +34,12 @@ public final class PlayerRouter {
         self.settingsStore = settingsStore
     }
 
+    /// Stops and hides whichever player is showing (full screen or mini player).
+    public func stopAll() {
+        if playerState.presentation != .hidden { playerState.stop() }
+        if tosState.presentation != .hidden { tosState.stop() }
+    }
+
     /// Open `video` in whichever player pipeline is currently preferred.
     /// `incognito` (#94) skips recording this video to watch history / resume
     /// position — currently only honored by the TOS pipeline (the iOS default);

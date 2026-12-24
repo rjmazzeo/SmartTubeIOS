@@ -16,6 +16,10 @@ public final class ProfileSwitcher {
     /// point hands it over via `AuthService.startProfileServices(settingsStore:)`.
     public weak var settingsStore: SettingsStore?
 
+    /// Runs before an account switch changes anything, e.g. to stop playback that belongs
+    /// to the outgoing account. Set by the app entry point.
+    public var willSwitch: (@MainActor () -> Void)?
+
     public init() {}
 
     public func activate(_ storage: ProfileStorage) async {

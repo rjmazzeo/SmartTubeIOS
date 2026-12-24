@@ -61,6 +61,7 @@ public struct RootView: View {
             MainSidebarView()
             #else
             MainTabView()
+                .id(auth.activeProfile)
             #endif
         }
         .environment(\.isLandscapeLayout, isLandscapeLayout)

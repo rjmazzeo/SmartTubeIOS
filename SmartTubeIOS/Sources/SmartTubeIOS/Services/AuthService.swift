@@ -45,17 +45,6 @@ public final class AuthService {
     /// True once `accounts` has been loaded at launch, so the tvOS profile picker can decide
     /// once whether to appear.
     public internal(set) var hasLoadedAccounts = false
-
-    /// Whether this platform lets the user add and switch Google accounts. iOS waits until its
-    /// WKWebView player keeps a separate cookie store per account (plan Phase 6); until then a
-    /// switch could leave the player signed in as the previous account.
-    public static var supportsMultipleAccounts: Bool {
-        #if os(tvOS)
-        true
-        #else
-        false
-        #endif
-    }
     public var error: Error?
 
     /// Non-nil while waiting for the user to enter the code at youtube.com/activate.
@@ -115,6 +104,8 @@ public final class AuthService {
     /// Keychain storage for the active profile's tokens; replaced on every account switch.
     public internal(set) var tokenManager: TokenManager
     let registry: AccountRegistry
+    /// Saves, clears and restores the web-session cookies on account switches.
+    let webCookies: WebSessionCookies
     /// Moves the user-data stores when the active account changes.
     public let profileSwitcher = ProfileSwitcher()
 
@@ -126,8 +117,13 @@ public final class AuthService {
 
     /// Starts on the launch profile chosen by `ProfileBootstrap`. Before the one-time
     /// migration has run, that is the signed-out profile, whose tokens are the legacy items.
-    public init(registry: AccountRegistry = .shared) {
+    public convenience init() {
+        self.init(registry: .shared)
+    }
+
+    init(registry: AccountRegistry, webCookies: WebSessionCookies = WebSessionCookies()) {
         self.registry = registry
+        self.webCookies = webCookies
         activeProfile = ActiveProfile.shared.current.profile
         tokenManager = TokenManager(profile: ActiveProfile.shared.current.profile)
         loadFromKeychain()

@@ -2048,6 +2048,12 @@
         }
       }
     },
+    "Accounts" : {
+
+    },
+    "Accounts & Channels" : {
+
+    },
     "Activate SmartTube" : {
       "comment" : "Sign-in activation screen heading (iOS)",
       "extractionState" : "manual",
@@ -2331,6 +2337,9 @@
           }
         }
       }
+    },
+    "Add Account" : {
+
     },
     "Add Feed" : {
       "localizations" : {
@@ -5332,9 +5341,6 @@
 
     },
     "Could Not Load Playlists" : {
-
-    },
-    "Could not load the channels of this account." : {
 
     },
     "Could Not Remove" : {
@@ -9631,6 +9637,9 @@
         }
       }
     },
+    "Google Account" : {
+
+    },
     "Green" : {
 
     },
@@ -12531,9 +12540,6 @@
     "No Blocked Channels" : {
 
     },
-    "No Channels" : {
-
-    },
     "No chapters available." : {
 
     },
@@ -13494,9 +13500,6 @@
           }
         }
       }
-    },
-    "Not Signed In" : {
-
     },
     "Nothing" : {
       "comment" : "SponsorBlock action option — play segment without action",
@@ -16271,7 +16274,7 @@
         }
       }
     },
-    "Primary account" : {
+    "Primary channel" : {
 
     },
     "Purple" : {
@@ -21359,9 +21362,6 @@
         }
       }
     },
-    "Sign in to switch between your channels." : {
-
-    },
     "Sign in with Google" : {
       "comment" : "Settings button when user is not signed in",
       "extractionState" : "manual",
@@ -21553,6 +21553,15 @@
           }
         }
       }
+    },
+    "Sign Out of %@" : {
+
+    },
+    "Sign Out of All Accounts" : {
+
+    },
+    "Sign out of all accounts?" : {
+
     },
     "Sign-In Failed" : {
       "comment" : "Sign-in error alert title",
@@ -23372,6 +23381,9 @@
           }
         }
       }
+    },
+    "Switch to this account" : {
+
     },
     "Sync to iCloud" : {
       "localizations" : {
@@ -26174,6 +26186,9 @@
 
     },
     "When a PIN is set, it must be entered every time this Settings screen is opened." : {
+
+    },
+    "Who's watching?" : {
 
     },
     "Yellow" : {

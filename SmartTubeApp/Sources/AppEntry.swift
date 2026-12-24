@@ -88,17 +88,19 @@ struct AppEntry: App {
         let tosPlayerStateStore = TOSPlayerStateStore()
         _playerStateStore = State(initialValue: playerStateStore)
         _tosPlayerStateStore = State(initialValue: tosPlayerStateStore)
-        _playerRouter = State(
-            initialValue: PlayerRouter(
-                playerState: playerStateStore,
-                tosState: tosPlayerStateStore,
-                settingsStore: settingsStore
-            ))
+        let playerRouter = PlayerRouter(
+            playerState: playerStateStore,
+            tosState: tosPlayerStateStore,
+            settingsStore: settingsStore
+        )
+        _playerRouter = State(initialValue: playerRouter)
         #endif
         #if ENABLE_DOWNLOADS
         _cardDownloadService = State(initialValue: VideoDownloadService(api: api))
         #endif
         #if os(iOS)
+        // Playback belongs to the account that started it: stop it before an account switch.
+        authService.profileSwitcher.willSwitch = { playerRouter.stopAll() }
         // Task #353: keep the Home Screen widget's snapshot in step with the Home page.
         HomeWidgetPublisher.attach(to: browseViewModel)
         // Player-control App Intents (play/pause, skip, next) act on these stores.

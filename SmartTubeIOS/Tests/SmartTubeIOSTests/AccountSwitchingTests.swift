@@ -93,7 +93,8 @@ struct AccountSwitchingTests {
             await tokens.setPageId(pageId)
             await registry.upsert(SavedAccount(id: id, name: name))
         }
-        return AuthService(registry: registry)
+        // Keep the real WebKit cookie store out of unit tests.
+        return AuthService(registry: registry, webCookies: WebSessionCookies(includesWebKit: false))
     }
 
     private func cleanUp(_ auth: AuthService) async {
@@ -201,5 +202,26 @@ struct ProfilePickerLaunchPolicyTests {
         #expect(
             ProfilePickerLaunchPolicy.shouldShow(
                 accountCount: 3, arguments: ["--uitesting-fake-accounts=3", "--uitesting-profile-picker"]))
+    }
+}
+
+@Suite("SessionCookieJar — merge")
+struct SessionCookieJarMergeTests {
+
+    @Test("keeps one cookie per name, domain and path, preferring the later list")
+    func mergePrefersLater() throws {
+        func cookie(_ value: String) throws -> HTTPCookie {
+            try #require(HTTPCookie(properties: [.name: "SID", .value: value, .domain: ".youtube.com", .path: "/"]))
+        }
+        let merged = SessionCookieJar.merge([try cookie("old")], [try cookie("new")])
+        #expect(merged.map(\.value) == ["new"])
+    }
+
+    @Test("encode and decode round-trip")
+    func roundTrip() throws {
+        let cookie = try #require(
+            HTTPCookie(properties: [.name: "SAPISID", .value: "v", .domain: ".youtube.com", .path: "/"]))
+        #expect(SessionCookieJar.decode(SessionCookieJar.encode([cookie])).map(\.value) == ["v"])
+        #expect(SessionCookieJar.encode([]) == nil)
     }
 }

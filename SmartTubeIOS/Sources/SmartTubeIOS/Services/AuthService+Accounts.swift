@@ -112,6 +112,7 @@ extension AuthService {
     /// incoming account's tokens and cookies, and moves every store to its storage.
     func activate(profile: ProfileID) async {
         authLog.notice("activate(profile:) — switching account")
+        profileSwitcher.willSwitch?()
         pollTask?.cancel()
         pollTask = nil
         tokenRefreshTask?.cancel()
@@ -119,12 +120,12 @@ extension AuthService {
         pendingActivation = nil
         error = nil
 
-        await tokenManager.setWebCookies(SessionCookieJar.export())
-        SessionCookieJar.clear()
+        await tokenManager.setWebCookies(await webCookies.export())
+        await webCookies.clear()
 
         let incoming = TokenManager(profile: profile)
         let snapshot = incoming.initialSnapshot
-        SessionCookieJar.restore(snapshot.webCookies)
+        await webCookies.restore(snapshot.webCookies)
         tokenManager = incoming
         activeProfile = profile
         gaiaId = profile.isSignedOut ? nil : profile.rawValue
@@ -158,15 +159,15 @@ extension AuthService {
     /// Signs out of every saved account and returns to the signed-out profile.
     public func signOutAllAccounts() async {
         clearCurrentAccountSession()
-        SessionCookieJar.clear()
+        await webCookies.clear()
         await registry.removeAll()
         await activate(profile: .signedOut)
     }
 
     func finishSignOut(removing removed: ProfileID) async {
-        // Clear cookies first so `activate` saves nothing for the removed account.
-        SessionCookieJar.clear()
         guard !removed.isSignedOut else { return }
+        // Clear cookies first so `activate` saves nothing for the removed account.
+        await webCookies.clear()
         let next = await registry.remove(removed)
         await activate(profile: next)
     }
