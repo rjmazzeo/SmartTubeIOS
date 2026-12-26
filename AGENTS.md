@@ -60,7 +60,7 @@ Read docs/architecture.md#accounts-and-profiles and the plan
 ## Gotchas
 - The Simulator cannot decode VP9/AV1 and cannot run PiP; assert stream *selection* in tests, not decoding.
 - Authenticated InnerTube calls use the TVHTML5 client on youtubei.googleapis.com with a Bearer token and no API key; the WEB client rejects Bearer tokens. Never call `/oauth2/v3/userinfo` for account info (the TV OAuth client isn't Data-API-v3-enabled) — use `account/accounts` with the TVHTML5 context instead.
-- YouTube now returns cipher-protected URLs (and no HLS) to the iOS, TV and Android clients. On tvOS, `APIError.unavailable` goes to `exhaustiveRetry`, whose first step is the visionOS client, which still returns plain HLS.
+- YouTube now returns cipher-protected URLs (and no HLS) to the iOS, TV and Android clients. So on tvOS, playback starts with the (anonymous) visionOS client (`PlaybackViewModel+VisionOSFirst.swift`), which still returns plain HLS, and feed prefetching skips the player request. Anything else drops into `exhaustiveRetry`. Plan for authenticated playback: docs/superpowers/plans/2026-12-26-tvos-authenticated-playback.md.
 - TVHTML5 puts the "YouTube featured" badge on the *shelf header*, not on tiles; match badge styles, not localized text.
 - Embed errors: never guess error 153; report the parsed code or `-1`/`-2`.
 - Playback fallback code (`PlaybackViewModel+Fallback.swift`) is frozen: don't add branches there. Add a `StreamSource` instead (ADR-0005).

@@ -574,7 +574,16 @@ public actor VideoPreloadCache {
 
         // Route through getOrFetchPlayerInfo so a concurrent live-load for the
         // same video reuses this in-flight task instead of issuing a second request.
-        let playerFetchTask = getOrFetchPlayerInfo(videoId: videoId)
+        #if os(tvOS)
+        // tvOS skips it: getOrFetchPlayerInfo uses the iOS client, which YouTube now only
+        // gives cipher-protected URLs, so every per-card call failed and only added to the
+        // IP-block risk. Playback starts with the visionOS client instead
+        // (PlaybackViewModel+VisionOSFirst.swift), which isn't prefetched because it costs
+        // two requests per card (watch-page seed + /player).
+        let playerFetchTask: Task<PlayerInfo?, Never>? = nil
+        #else
+        let playerFetchTask: Task<PlayerInfo?, Never>? = getOrFetchPlayerInfo(videoId: videoId)
+        #endif
         // Gate optional fetches on the current network path (Phase K).
         async let nextResult = allowed.contains("nextInfo") ? (try? await api.fetchNextInfo(videoId: videoId)) : nil
         async let endCardsResult = allowed.contains("endCards") ? (try? await api.fetchEndCards(videoId: videoId)) : nil
@@ -603,7 +612,7 @@ public actor VideoPreloadCache {
 
         let (next, cards, sponsor, dearrow) =
             await (nextResult, endCardsResult, sponsorResult, deArrowResult)
-        let player = await playerFetchTask.value
+        let player = await playerFetchTask?.value
 
         guard !Task.isCancelled else { return }
 

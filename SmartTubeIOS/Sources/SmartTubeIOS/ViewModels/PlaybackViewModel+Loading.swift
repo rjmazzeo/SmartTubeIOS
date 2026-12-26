@@ -405,6 +405,13 @@ extension PlaybackViewModel {
         // thereafter (TTL ~12 h). The 2 s timeout is a safety net for slow networks only.
         let capturedAPI = api
         let capturedVideoId = video.id
+        #if os(tvOS)
+        // tvOS starts with the visionOS client, which doesn't use a PO token. Don't make the
+        // tap wait for one; mint it in the background for the cascade steps that do.
+        if !(await api.hasPoToken(for: video.id)) {
+            Task { await capturedAPI.prefetchPoToken(for: capturedVideoId) }
+        }
+        #else
         if !(await api.hasPoToken(for: video.id)) {
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await capturedAPI.prefetchPoToken(for: capturedVideoId) }
@@ -413,6 +420,7 @@ extension PlaybackViewModel {
                 group.cancelAll()
             }
         }
+        #endif
         #if canImport(WebKit)
         // Fire-and-forget: start WKWebView BotGuard pipeline in the background.
         // Takes 3–8 s; by the time the primary attempt fails and exhaustiveRetry runs,
@@ -610,6 +618,12 @@ extension PlaybackViewModel {
                 currentVideo?.deArrowTitle = deArrow.title
                 currentVideo?.deArrowThumbnailTimestamp = deArrow.thumbnailTimestamp
             }
+
+            #if os(tvOS)
+            // tvOS: the iOS, TV and Android clients only get cipher-protected URLs, so start
+            // with the visionOS client (PlaybackViewModel+VisionOSFirst.swift).
+            if try await loadVisionOSFirst(video: video) { return }
+            #endif
 
             // --- Player info (stream URLs + metadata) ---
             // Tracking URLs decide which account a watch-progress ping is credited to.

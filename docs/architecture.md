@@ -68,11 +68,15 @@ ADR-0006, isn't used here.)
    `startTimeSeconds` from the TV tile, else watched-percentage × duration.
 3. For a child profile, YouTube must approve the video for the account first
    (`PlaybackViewModel+ChildCheck.swift`); a refusal stops playback (fails closed).
-4. A primary client attempt runs. If it fails, `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`)
-   walks an ordered cascade of stream methods (`StreamMethodProbeSupport.knownMethods`, plus
-   proxy-HLS, DASH composition, muxed, n-descrambled and embed paths). YouTube now
-   cipher-protects iOS/TV/Android client URLs, so on tvOS `.unavailable` goes straight to the
-   cascade, whose first step is the visionOS client (still plain HLS).
+4. On tvOS the stream comes from the visionOS client (`PlaybackViewModel+VisionOSFirst.swift`),
+   played through `tryAllStreams` with the visionOS HLS policy (H.264, ≤1080p). It's an
+   anonymous request: the account is used for tracking URLs and the child check, not for the
+   stream. YouTube cipher-protects iOS/TV/Android client URLs, so tvOS no longer tries the iOS
+   primary client, and feed prefetching skips the player request. If visionOS fails (other than
+   an IP block), `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`) walks an ordered cascade
+   of stream methods (`StreamMethodProbeSupport.knownMethods`, plus proxy-HLS, DASH composition,
+   muxed, n-descrambled and embed paths). iOS/macOS still start with the iOS client. Plan for
+   authenticated playback: docs/superpowers/plans/2026-12-26-tvos-authenticated-playback.md.
 5. The cascade is frozen. New ways to get a stream are added as a `StreamSource` (ADR-0005),
    not as another branch.
 

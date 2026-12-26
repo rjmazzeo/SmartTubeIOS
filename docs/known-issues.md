@@ -5,6 +5,15 @@ we suspect; delete it when the fix lands. Seen on the tvOS simulator unless note
 
 ## Player
 
+Found while benchmarking visionOS-first playback (2026-12-26, `TVVideoPlaybackBenchmarkUITests`).
+
+- **Some high-resolution uploads don't play at all.** `OU-cZIZYOfM` (an 8K upload): visionOS HLS
+  fails at once with `CoreMediaErrorDomain -12646`, then the cascade's TV-auth/MWEB (muxed
+  only) and AndroidVR (rqh=1, `loadTracks` fails) attempts fail 3× and the player stays blank.
+  Seen before and after the visionOS-first change. Suspect the filtered visionOS master
+  manifest (H.264, ≤1080p) has no usable variant left for this video; log the filtered
+  manifest to confirm. Phase B (authenticated TV client) may cover it.
+
 Found while fixing watch-progress reporting (2026-12-26), with two simulators on one account.
 
 - **Watch progress doesn't sync between devices yet (unverified fix).** Pings now use signed-in
@@ -21,8 +30,6 @@ Found while verifying resume-from-YouTube (2026-12-25).
   TV `/next` response has the related list as `tileRenderer`s under
   `singleColumnWatchNextResults.pivot` (mixed with other shelves), so parsing those is the likely
   fix — and would carry the account's watch progress for free.
-- **Primary player request fails with `signInRequired`** for ordinary videos when signed in, and
-  every load drops into the fallback chain (`PlaybackViewModel+Fallback.swift`), costing ~1 s.
 - **Player focus and hierarchy:** pressing Select to show the controls focuses
   `player.nextBtn` rather than play/pause or the scrubber, and the hierarchy has two
   `player.titleLabel` / `player.backButton` elements.

@@ -1,0 +1,141 @@
+# tvOS playback: drop the dead primary path, then play as the signed-in account
+
+Date: 2026-12-26 · Status: Phase A done; Phase B next (B0 spike)
+
+## Why
+
+On tvOS no video is streamed as the signed-in user. The account is used for everything
+around playback (feeds, the child check, watch-progress tracking URLs), but the stream
+itself comes from an anonymous request.
+
+How a tap played a video before Phase A (verified by reading the code on 2026-12-26):
+
+1. `loadAsync` waits up to 2 s for a BotGuard PO token. Only the iOS client's adaptive
+   streams use it.
+2. The primary request goes to the **iOS client without the account's token**
+   (`api.fetchPlayerInfo`). YouTube returns cipher-protected URLs (no HLS) to the iOS, TV
+   and Android clients, so `parsePlayerInfo` throws `.unavailable`.
+3. If signed in, two more doomed calls: authenticated TVHTML5, then Android.
+4. The catch routes `.unavailable` to `exhaustiveRetry`. On tvOS its first step is the
+   **visionOS client**, which is anonymous: public API key, no OAuth, cookies taken
+   from an anonymous watch-page load (`seedVisionOSSession`, `postVisionOS`). It returns
+   plain H.264 HLS up to 1080p. This is what actually plays.
+5. The WKWebView/BotGuard paths of the cascade are compiled out on tvOS
+   (`#if canImport(WebKit)`), and the n-descrambler only runs in the simulator.
+
+Feed prefetching (`VideoPreloadCache.getOrFetchPlayerInfo`) also calls the iOS client
+for every prefetched card, and that call fails the same way.
+
+Options considered (2026-12-26 conversation):
+
+| | Option | Authenticated stream? | Effort |
+|---|---|---|---|
+| A | visionOS first on tvOS; stop the doomed iOS/TV/Android calls | No: faster, fewer calls | Small |
+| B | TVHTML5 + Bearer token, with signature/`n` deciphering in JavaScriptCore (how SmartTube Android works) | Yes | Medium–large |
+| C | Send the account's youtube.com cookies (OAuthLogin → MergeSession, `AuthService+YouTubeCookies`) with the visionOS request | Maybe | Small spike |
+| D | Native SABR/UMP client remuxed to HLS through a local proxy (how the official TV app streams) | Yes | Large |
+
+Decision: do A now, then B. C is a cheap side experiment worth trying during B0. D is the
+fallback if B0 shows the TV client only returns SABR.
+
+## Phase A: visionOS first on tvOS
+
+Scope: tvOS only (`#if os(tvOS)`). The iOS/macOS paths are untouched so upstream merges
+stay clean. `PlaybackViewModel+Fallback.swift` stays frozen: no new branches there.
+
+- [x] A1. `loadAsync` (tvOS): don't wait for the BotGuard PO token. It still runs in the
+      background for the later cascade steps that use it.
+- [x] A2. `loadAsync` (tvOS): replace the iOS → TV-auth → Android chain with one visionOS
+      call, played through `tryAllStreams(label: "VisionOS", skipMuxed: true)`. The label
+      selects `HLSPlaybackPolicy`'s visionOS settings (UA, H.264 only, 1080p cap, filtered
+      master manifest), which the primary path's own item setup doesn't apply.
+      - `ipBlocked` stops at once, with no fallback, as the iOS primary path did. This
+        keeps the IP-block short-circuit and the prefetch cooldown.
+      - Any other failure (request or playback) goes to `exhaustiveRetry`, as before.
+        Known cost: the cascade fetches visionOS once more before its legacy steps. That's
+        fine because the cascade is frozen, and it's still fewer calls than before.
+      - `--uitesting-force-stream-method` still goes straight to `exhaustiveRetry`.
+- [x] A3. `VideoPreloadCache` (tvOS): skip the per-card iOS player prefetch. On tvOS it
+      never produces a usable `PlayerInfo`. The other prefetched data (next, SponsorBlock,
+      end cards, DeArrow) is unchanged. Not switched to visionOS: that would be two calls
+      per card (watch-page seed + `/player`), which risks IP blocks.
+- [x] A4. Verify on the tvOS simulator: compare timing and logs with
+      `TVVideoPlaybackBenchmarkUITests` before and after. Then `just ci`, commit, push.
+- [x] A5. Update docs/architecture.md#playback and the AGENTS.md gotcha about `.unavailable`.
+
+### Phase A result (2026-12-26, tvOS simulator, `TVVideoPlaybackBenchmarkUITests`, signed in)
+
+| | Before | After |
+|---|---|---|
+| `loadAsync` start → visionOS HLS playing | 2.0–2.7 s | 1.2–1.9 s |
+| Cipher-protected `/player` failures per run (4 taps + Home prefetch) | 126 | 0 |
+| Account-bound tracking sessions / ok pings | 1 / 3 | 2 / 6 |
+
+Not covered by tests: the IP-block short-circuit on the new path (it needs a flagged IP).
+`swift test` runs on macOS, so the `#if os(tvOS)` code isn't compiled there.
+
+## Phase B: authenticated TVHTML5 playback with JavaScriptCore deciphering
+
+Goal: on tvOS the stream request carries the profile's Bearer token, so the video plays
+as that account. That covers age-restricted, members-only and account-private videos,
+Premium quality, and YouTube's own account-level checks (a child profile's stream then
+comes from the child's own session, not an anonymous one).
+
+### B0. Spike: what does the TV client return today? (decides B vs D)
+
+- [ ] Signed in on the simulator, and then on the Apple TV, log a `fetchPlayerInfoAuthenticated`
+      response for a few videos (public, age-restricted, members-only if available):
+      `streamingData` keys, whether `formats`/`adaptiveFormats` have `signatureCipher` or a
+      plain `url` with an `n` parameter, `hlsManifestUrl`, `serverAbrStreamingUrl`, and
+      the existing `D-16 SABR GET Bearer` result.
+- [ ] Note whether the URLs carry `rqh=1` / need `pot=` (TV client GVS PO token policy).
+- [ ] Side experiment C: same visionOS request, with the account's youtube.com cookies
+      (SAPISID + SAPISIDHASH) attached. Does `playabilityStatus` change for an
+      age-restricted video? Watch for anything that flags the account.
+- Exit: if ciphered adaptive URLs are present → B1. If only SABR → write up D as its own
+  plan. If cookies on visionOS give authenticated HLS → consider C instead (much smaller).
+
+### B1. Player JS + solver in JavaScriptCore (no WebKit)
+
+- [ ] Fetch the TV player JS (`/s/player/<id>/…/base.js`; we already fetch it for
+      `signatureTimestamp` in `fetchSignatureTimestampIfNeeded`) and cache it by player ID.
+- [ ] Run yt-dlp's EJS solver (`yt.solver.lib.min.js` + `yt.solver.core.min.js`, already
+      bundled) in a `JSContext`: decipher `s` for `signatureCipher`, transform `n`.
+      `BotGuardClient` already uses JavaScriptCore, so JSC is fine on tvOS and in Core.
+- [ ] Unit tests with a recorded player JS fixture and known input → output pairs
+      (no live network).
+
+### B2. `StreamSource` for the authenticated TV client (ADR-0005)
+
+- [ ] Add it as a `StreamSource` rather than a cascade branch. On tvOS, signed-in profiles
+      try it first, ahead of anonymous visionOS.
+- [ ] Child profiles: decide whether the authenticated stream should be *required*
+      (fail closed) rather than falling back to anonymous visionOS. Probably yes; record
+      it as an ADR.
+- [ ] Watch-progress tracking can then come from the same response, so the separate
+      tracking-URL call can go.
+
+### B3. Getting TV adaptive streams into AVPlayer
+
+The TV client gives separate video and audio streams, not HLS. Options, in order:
+- [ ] Existing `AVMutableComposition` path (`attemptComposition`). Check start time, seeking
+      and quality switching on long videos.
+- [ ] Better: generate a local HLS playlist (fMP4 byte ranges built from `initRange`/`indexRange`)
+      served through `AVAssetResourceLoaderDelegate`, so AVPlayer does ABR and seeking.
+- 4K is VP9/AV1 only. The Simulator can't decode either (assert stream *selection* in
+  tests). Check which codecs the Apple TV hardware can decode before offering >1080p.
+
+### B4. Rollout
+
+- [ ] Settings toggle (on by default once verified) so anonymous visionOS remains reachable.
+- [ ] Verify on the physical Apple TV with the parent and child accounts.
+- [ ] ADR: tvOS stream order (authenticated TV → anonymous visionOS → frozen cascade).
+
+## Risks
+
+- YouTube may move the TV client to SABR-only at any time (the D-16 probe exists because
+  of this). B0 is the cheap check before committing to B.
+- The player JS changes often. The EJS solver is maintained by yt-dlp, so updating it means
+  refreshing two bundled files. Keep a log line with the player ID when solving fails.
+- Requests tied to an account: a bot flag might land on the account, not only the IP.
+  Keep the `ipBlocked` short-circuit on every new path.
