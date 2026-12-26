@@ -23,6 +23,17 @@ MediaSource shim (1–3 weeks, fragile) isn't either, unless it turns out to fix
 issues. The spike code stays on the pushed `spike/tvos-webkit` branch (launch with
 `--spike-webkit=<videoId>`) and can be re-run if tvOS WebKit gains MediaSource.
 
+**Did tvOSBrowser solve it? No** (checked 2026-12-26, repo at `2026-12-10`, issues #17, #21,
+#60, #62). Its YouTube work (2026-03-04/05) toggles the same private MSE preferences we tried,
+then works around the missing MediaSource with a native extractor and an "(experimental)"
+full-screen AVPlayer. `BrowserYouTubeExtractor` takes `hlsManifestUrl` if present, otherwise
+the best *muxed* MP4 with a plain URL (in practice 360p itag 18), and skips ciphered formats
+("signature decipher is not implemented yet"). Its client list (WEB, MWEB, web_safari, IOS,
+TVHTML5, TVHTML5_SIMPLY_EMBEDDED_PLAYER) is the set we probed; the IOS client probably gave HLS
+back in March but is cipher-only now. Issue #62: full-screen web video never rendered (the
+maintainer stopped at "deeper inside the private WebKit/AVKit fullscreen render path").
+Nothing mentions MSE, 360p or SABR.
+
 Idea (2026-12-26, from [tvOSBrowser](https://github.com/jvanakker/tvOSBrowser)): the tvOS SDK
 has no WebKit, but the runtime does. `dlopen("/System/Library/Frameworks/WebKit.framework/WebKit")`,
 then reach `WKWebView` and friends through `NSClassFromString`. Fine for a personal-use app
