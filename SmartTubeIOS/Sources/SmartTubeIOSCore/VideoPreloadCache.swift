@@ -141,6 +141,8 @@ public actor VideoPreloadCache {
     internal static let maxWorkersWiFi = 5  // internal for Phase K override
     internal static let maxWorkersCellular = 2  // internal for Phase K override
     private var activeWorkerCount = 0
+    /// Pauses prefetching after an IP block (see `noteIPBlocked()`).
+    private var ipBlockCooldown = IPBlockCooldown()
 
     // MARK: - Disk cache (Phase J)
 
@@ -196,6 +198,8 @@ public actor VideoPreloadCache {
         // Global kill-switch: DebugFlags.cachingDisabled covers both the hardcoded flag
         // and the --uitesting-disable-prefetch launch argument.
         if DebugFlags.cachingDisabled { return }
+        // YouTube flagged this IP: every extra /player call can extend the block.
+        if ipBlockCooldown.isActive(at: Date()) { return }
         // Playlist IDs are not video IDs — skip them to avoid wasted /player calls.
         let isPlaylistId = videoId == "WL" || videoId == "LL" || videoId.hasPrefix("PL")
         if isPlaylistId { return }
@@ -237,6 +241,21 @@ public actor VideoPreloadCache {
             "[prefetch] ENQUEUE \(videoId, privacy: .public) priority=\(priority.rawValue, privacy: .public) queueDepth=\(qDepth, privacy: .public) workers=\(wCount, privacy: .public)"
         )
         drainQueue()
+    }
+
+    /// Records that YouTube answered a `/player` call with its bot check / IP block, and pauses
+    /// prefetching for `IPBlockCooldown.duration`: queued prefetches are dropped and new ones
+    /// skipped. Called from the prefetch's own player fetch and from the live load's primary path.
+    public func noteIPBlocked() {
+        let wasActive = ipBlockCooldown.isActive(at: Date())
+        ipBlockCooldown.record(at: Date())
+        let dropped = prefetchQueue.count
+        prefetchQueue.removeAll()
+        if !wasActive {
+            cacheLog.notice(
+                "[prefetch] IP blocked — pausing prefetch for \(Int(IPBlockCooldown.duration))s, dropped \(dropped, privacy: .public) queued"
+            )
+        }
     }
 
     /// Cancels any in-flight prefetch for `videoId` and removes it from the queue.
@@ -285,6 +304,10 @@ public actor VideoPreloadCache {
     func drainQueue(workerCap: Int? = nil) {
         let cap = workerCap ?? networkCap
         guard cap > 0 else { return }  // paused when offline
+        guard !ipBlockCooldown.isActive(at: Date()) else {
+            prefetchQueue.removeAll()
+            return
+        }
         while activeWorkerCount < cap, !prefetchQueue.isEmpty {
             let request = prefetchQueue.removeFirst()
             guard prefetchTasks[request.videoId] == nil else { continue }
@@ -314,7 +337,15 @@ public actor VideoPreloadCache {
         }
         cacheLog.notice("[coalesce] creating new in-flight task for \(videoId, privacy: .public)")
         let task = Task<PlayerInfo?, Never>(priority: .userInitiated) {
-            let result = try? await self.api.fetchPlayerInfo(videoId: videoId)
+            let result: PlayerInfo?
+            do {
+                result = try await self.api.fetchPlayerInfo(videoId: videoId)
+            } catch APIError.ipBlocked {
+                self.noteIPBlocked()
+                result = nil
+            } catch {
+                result = nil
+            }
             self.inFlightPlayerFetches.removeValue(forKey: videoId)
             return result
         }

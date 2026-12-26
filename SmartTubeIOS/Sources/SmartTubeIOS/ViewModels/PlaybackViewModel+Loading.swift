@@ -654,6 +654,8 @@ extension PlaybackViewModel {
                         // without a "Try Again" button. Suppress Crashlytics recording —
                         // this is a user-side network condition, not an app bug.
                         playerLog.error("⚠️ iOS client detected IP block — reason: \(reason)")
+                        // Pause background prefetching too: it would keep hitting the blocked IP.
+                        await VideoPreloadCache.shared.noteIPBlocked()
                         throw error
                     } else if case APIError.unavailable = error, hasAuthToken {
                         playerLog.notice("⚠️ iOS client returned unavailable — retrying with authenticated TV client")
