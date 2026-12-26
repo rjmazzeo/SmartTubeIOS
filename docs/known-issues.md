@@ -1,0 +1,28 @@
+# Known issues
+
+Bugs we've seen and think we can fix, newest first. Each entry says how it was found and what
+we suspect; delete it when the fix lands. Seen on the tvOS simulator unless noted.
+
+## tvOS feed rows (Home shelves, section grids)
+
+Found while verifying row focus memory (2026-12-25). The first two items also happen on the
+commit before that change.
+
+- **Feed drifts down on left/right.** After UP/DOWN pins the focused row to the top (row
+  title at y≈304), a LEFT/RIGHT move that slides the row shifts the whole feed down ≈74pt, and
+  the previous row's text peeks out under the chip bar. Suspect: the focus engine scrolls the
+  outer vertical `ScrollView` to give the lifted card margin. The pin only runs on a row change
+  (`VideoShelfList` / `VideoGridSection` in `BrowseView.swift`), so nothing re-pins after.
+- **UP from a pinned row can skip the row above.** With Recommended pinned and Subscriptions
+  scrolled fully off screen above, UP sometimes jumps to the chip bar's Refresh button instead of
+  Subscriptions (2 of 7 tries). DOWN from there skips Subscriptions too. Suspect: the row above is
+  too far off screen for the focus engine to treat it as the nearest candidate.
+- **Focused first card overlaps its row title.** The 1.08× lift and glow of the first card reach
+  into the row's title text.
+- **Right chevron draws over the focused card** when that card sits at the right edge of the
+  row.
+- **Unverified:** the stuck-DOWN press seen after the cached-to-fresh Subscriptions data swap
+  hasn't reproduced since rows recompute their offset when their videos change, but no test run
+  has caught a swap since.
+- **Unverified:** leaving Settings after a change should reset every row to its first card (same
+  path as the Refresh button, which was verified). Not checked on the simulator.

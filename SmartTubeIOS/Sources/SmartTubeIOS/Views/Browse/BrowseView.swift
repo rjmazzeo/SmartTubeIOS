@@ -198,6 +198,9 @@ struct VideoGridSection: View {
     let videos: [Video]
     let onSelect: (Video) -> Void
     var loadMore: (() -> Void)? = nil
+    /// Changing this forgets each row's last-focused card (explicit refresh or a
+    /// settings change), so every row starts again from its first card.
+    var focusResetID: Int = 0
 
     @Environment(SettingsStore.self) private var store
     #if !os(tvOS)
@@ -210,6 +213,9 @@ struct VideoGridSection: View {
     #if os(tvOS)
     /// Start index of the grid row that holds the focused card.
     @State private var focusedRowStart: Int?
+    /// Last-focused card per row (keyed by row start index); kept here rather than in
+    /// the row because the lazy stack discards rows that scroll out of view.
+    @State private var rememberedCardIDs: [Int: Video.ID] = [:]
 
     /// Scroll-target ID for a grid row; typed so it can't collide with other IDs
     /// in the enclosing ScrollView.
@@ -271,8 +277,10 @@ struct VideoGridSection: View {
                             videos: rowVideos,
                             columnCount: columnCount,
                             isFocusedRow: focusedRowStart == startIdx,
+                            rememberedCardID: rememberedCardIDs[startIdx],
                             onSelect: onSelect,
-                            onFocus: {
+                            onFocus: { video in
+                                rememberedCardIDs[startIdx] = video.id
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     focusedRowStart = startIdx
                                 }
@@ -297,6 +305,7 @@ struct VideoGridSection: View {
                     }
                 }
             }
+            .onChange(of: focusResetID) { rememberedCardIDs = [:] }
             .padding(.horizontal, 0)
             .padding(.vertical, 8)
             #if os(tvOS)
@@ -336,60 +345,151 @@ struct VideoGridSection: View {
 #if os(tvOS)
 // MARK: - VideoGridRow
 
-/// One row of the tvOS feed grid. Laid out as a horizontal scroller so the focused row
-/// can be wider than the screen: its cards take 3/8 of the width (1.5× a normal 1/4
-/// column) and the row scrolls sideways as focus moves. Edge chevrons show when cards
-/// extend past either side of the screen.
+/// One row of the tvOS feed grid. The focused row is wider than the screen: its cards
+/// take 3/8 of the width (1.5× a normal 1/4 column) and the row slides sideways as focus
+/// moves. Edge chevrons show when cards extend past either side of the screen.
+///
+/// The row positions its cards itself rather than in a horizontal `ScrollView`: the focus
+/// engine scrolls a card in at the normal size, the row then enlarges, and programmatic
+/// scrolls don't take effect afterwards, leaving the focused card off screen.
+///
+/// Moving UP/DOWN into the row focuses the card that was focused when the row was last
+/// left (`rememberedCardID`), or the first card on a first visit.
 private struct VideoGridRow: View {
     let videos: [Video]
     let columnCount: Int
     let isFocusedRow: Bool
+    /// The card focused when focus last left this row; nil on a first visit.
+    let rememberedCardID: Video.ID?
     let onSelect: (Video) -> Void
-    let onFocus: () -> Void
-    /// Called with the card that gained focus (shelves page sideways near the end).
-    var onFocusCard: ((Video) -> Void)? = nil
+    /// Called with the card that gained focus.
+    let onFocus: (Video) -> Void
 
-    /// Which sides of the row have cards past the screen edge.
-    @State private var overflow = RowOverflow()
+    @FocusState private var focusedCardID: Video.ID?
+    /// Index of the card at the row's leading edge.
+    @State private var leadingIndex = 0
+    /// Width of the row's container (the screen), which card widths derive from.
+    @State private var rowWidth: CGFloat = 0
+
+    private static let spacing = videoGridRowSpacing
+
+    /// The row's videos with repeats dropped: `ForEach` and the focus bindings are keyed
+    /// by video ID, and a feed can list the same video twice.
+    private var cards: [Video] {
+        var seen = Set<Video.ID>()
+        return videos.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Columns the card layout divides the width into, and how many each card spans;
+    /// matches `containerRelativeFrame(count:span:spacing:)` on the cards.
+    private var layoutCount: Int { isFocusedRow ? columnCount * 2 : columnCount }
+    private var layoutSpan: Int { isFocusedRow ? 3 : 1 }
+
+    private var cardWidth: CGFloat {
+        let column = (rowWidth - Self.spacing * CGFloat(layoutCount - 1)) / CGFloat(layoutCount)
+        return column * CGFloat(layoutSpan) + Self.spacing * CGFloat(layoutSpan - 1)
+    }
+
+    /// Cards that fit entirely on screen at the current size.
+    private var fullyVisibleCount: Int {
+        guard rowWidth > 0 else { return columnCount }
+        return max(1, Int((rowWidth + Self.spacing + 0.5) / (cardWidth + Self.spacing)))
+    }
+
+    private var contentWidth: CGFloat {
+        CGFloat(cards.count) * (cardWidth + Self.spacing) - Self.spacing
+    }
+
+    /// How far the cards are shifted left; never past the point where the last card
+    /// meets the trailing edge.
+    private var offset: CGFloat {
+        let maxOffset = max(0, contentWidth - rowWidth)
+        return min(CGFloat(leadingIndex) * (cardWidth + Self.spacing), maxOffset)
+    }
+
+    private var overflow: RowOverflow {
+        RowOverflow(leading: offset > 1, trailing: contentWidth - offset > rowWidth + 1)
+    }
+
+    /// Card that takes focus when focus enters the row: the remembered one while it is
+    /// still in the row, else the first.
+    private var entryCardID: Video.ID? {
+        if let rememberedCardID, cards.contains(where: { $0.id == rememberedCardID }) {
+            return rememberedCardID
+        }
+        return cards.first?.id
+    }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: videoGridRowSpacing) {
-                ForEach(videos) { video in
-                    VideoCardView(
-                        video: video,
-                        compact: false,
-                        onSelect: { onSelect(video) },
-                        onFocus: {
-                            onFocus()
-                            onFocusCard?(video)
-                        }
-                    )
-                    .containerRelativeFrame(
-                        .horizontal,
-                        count: isFocusedRow ? columnCount * 2 : columnCount,
-                        span: isFocusedRow ? 3 : 1,
-                        spacing: videoGridRowSpacing
-                    )
-                    .accessibilityIdentifier("video.card.\(video.id)")
-                }
-            }
-            .onGeometryChange(for: RowOverflow.self) { proxy in
-                // Content frame in the scroll view's visible coordinate space:
-                // minX < 0 means scrolled past the leading edge; maxX beyond the
-                // visible width means cards remain off the trailing edge.
-                let frame = proxy.frame(in: .scrollView(axis: .horizontal))
-                let visibleWidth = proxy.bounds(of: .scrollView(axis: .horizontal))?.width ?? frame.width
-                return RowOverflow(leading: frame.minX < -1, trailing: frame.maxX > visibleWidth + 1)
-            } action: { newValue in
-                overflow = newValue
+        HStack(alignment: .top, spacing: Self.spacing) {
+            ForEach(cards) { video in
+                VideoCardView(
+                    video: video,
+                    compact: false,
+                    onSelect: { onSelect(video) }
+                )
+                .focused($focusedCardID, equals: video.id)
+                .containerRelativeFrame(
+                    .horizontal,
+                    count: layoutCount,
+                    span: layoutSpan,
+                    spacing: Self.spacing
+                )
+                .accessibilityIdentifier("video.card.\(video.id)")
             }
         }
-        // Don't clip the focused card's lift and glow at the row's edges.
-        .scrollClipDisabled()
+        // Negative leading padding (layout, not a render offset) so the focus engine
+        // sees the cards where they are drawn.
+        .padding(.leading, -offset)
+        .containerRelativeFrame(.horizontal, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            rowWidth = $0
+        }
+        // Entering the row (user navigation included) lands on `entryCardID` instead
+        // of whichever card is geometrically nearest.
+        .defaultFocus($focusedCardID, entryCardID, priority: .userInitiated)
+        .focusSection()
         .overlay(alignment: .leading) { edgeChevron(edge: .leading, visible: overflow.leading) }
         .overlay(alignment: .trailing) { edgeChevron(edge: .trailing, visible: overflow.trailing) }
-        .animation(.easeInOut(duration: 0.25), value: overflow)
+        .animation(.easeInOut(duration: 0.25), value: offset)
+        // Keep the focused (remembered) card fully on screen as focus moves and as the
+        // row enlarges or shrinks. A reset (nil) returns the row to its start.
+        .onChange(of: rememberedCardID) { revealRememberedCard() }
+        .onChange(of: isFocusedRow) { revealRememberedCard() }
+        .onChange(of: rowWidth) { revealRememberedCard() }
+        // Feeds reload under the row (cached then fresh order), moving the card.
+        .onChange(of: cards.map(\.id)) { revealRememberedCard() }
+        .onAppear { revealRememberedCard() }
+        .onChange(of: focusedCardID) { old, new in cardFocusChanged(from: old, to: new) }
+    }
+
+    /// Reports focus moves to the list. `defaultFocus` is not always honored when focus
+    /// comes in from another row (the focus engine sometimes picks the geometrically
+    /// nearest card), so an entry on any other card is redirected to `entryCardID`
+    /// before it is reported, keeping the remembered card intact.
+    private func cardFocusChanged(from old: Video.ID?, to new: Video.ID?) {
+        guard let new else { return }
+        if old == nil, let entry = entryCardID, entry != new {
+            focusedCardID = entry
+            return
+        }
+        guard let video = cards.first(where: { $0.id == new }) else { return }
+        onFocus(video)
+    }
+
+    /// Slides the row the least distance that puts the remembered card fully on screen.
+    private func revealRememberedCard() {
+        guard let rememberedCardID, let index = cards.firstIndex(where: { $0.id == rememberedCardID }) else {
+            leadingIndex = 0
+            return
+        }
+        if index < leadingIndex {
+            leadingIndex = index
+        } else if index >= leadingIndex + fullyVisibleCount {
+            leadingIndex = index - fullyVisibleCount + 1
+        }
     }
 
     /// Chevron at a screen edge, shown only on sides where a card is hidden. Extends
@@ -433,9 +533,15 @@ struct VideoShelfList: View {
     let onSelect: (Video, [Video]) -> Void
     /// Called when the last shelf appears, to load more shelves below.
     var loadMore: (() -> Void)? = nil
+    /// Changing this forgets each shelf's last-focused card (explicit refresh or a
+    /// settings change), so every shelf starts again from its first card.
+    var focusResetID: Int = 0
 
     #if os(tvOS)
     @State private var focusedShelfID: String?
+    /// Last-focused card per shelf; kept here rather than in the row because the lazy
+    /// stack discards rows that scroll out of view.
+    @State private var rememberedCardIDs: [VideoShelf.ID: Video.ID] = [:]
     /// Cards from the end of a shelf at which focusing one pages that shelf.
     private static let pagingLookahead = 2
     #endif
@@ -451,18 +557,17 @@ struct VideoShelfList: View {
                             videos: shelf.videos,
                             columnCount: 4,
                             isFocusedRow: focusedShelfID == shelf.id,
+                            rememberedCardID: rememberedCardIDs[shelf.id],
                             onSelect: { onSelect($0, shelf.videos) },
-                            onFocus: {
+                            onFocus: { video in
+                                rememberedCardIDs[shelf.id] = video.id
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     focusedShelfID = shelf.id
                                 }
-                            },
-                            onFocusCard: { video in
                                 let tail = shelf.videos.suffix(Self.pagingLookahead)
                                 if tail.contains(where: { $0.id == video.id }) { shelf.loadMore?() }
                             }
                         )
-                        .focusSection()
                     }
                     .padding(.top, videoGridRowSpacing)
                     .id(shelf.id)
@@ -485,6 +590,7 @@ struct VideoShelfList: View {
         }
         .padding(.vertical, 8)
         .focusSection()
+        .onChange(of: focusResetID) { rememberedCardIDs = [:] }
         #else
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(shelves) { shelf in

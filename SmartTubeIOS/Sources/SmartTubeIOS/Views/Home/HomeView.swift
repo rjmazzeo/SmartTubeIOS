@@ -53,6 +53,9 @@ public struct HomeView: View {
     @FocusState private var focusedSection: BrowseSection?
     @FocusState private var isRefreshFocused: Bool
     #endif
+    /// Bumped on an explicit refresh or a settings change so the feed rows forget
+    /// their last-focused cards and start again from the first.
+    @State private var feedFocusResetID = 0
     private var visibleSections: [BrowseSection] {
         let types = store.settings.enabledSections
         var all: [BrowseSection] =
@@ -157,6 +160,13 @@ public struct HomeView: View {
                 selectedSection = first
             }
         }
+        .task {
+            // Leaving Settings after a change reloads the feeds (the view models
+            // observe this too); the rows start again from their first cards.
+            for await _ in NotificationCenter.default.notifications(named: .feedSettingsDidChange) {
+                feedFocusResetID += 1
+            }
+        }
         .task(id: auth.accessToken) {
             sectionVM.setSettingsProvider(store)
             await homeVM.updateAuthToken(auth.accessToken)
@@ -255,12 +265,14 @@ public struct HomeView: View {
     private func refreshVisibleFeed() {
         if selectedSection.type == .home {
             guard !homeVM.isRefreshing else { return }
+            feedFocusResetID += 1
             Task {
                 await LocalSubscriptionFeedCache.shared.invalidateAll()
                 homeVM.load()
             }
         } else {
             guard !sectionVM.isLoading else { return }
+            feedFocusResetID += 1
             Task {
                 await LocalSubscriptionFeedCache.shared.invalidateAll()
                 sectionVM.loadContent(refresh: true, source: "refreshButton")
@@ -455,7 +467,8 @@ public struct HomeView: View {
                             VideoShelfList(
                                 shelves: shelves,
                                 onSelect: { video, shelfVideos in selectVideo(video, from: shelfVideos) },
-                                loadMore: { homeVM.loadMore(sectionId: BrowseSection.SectionType.home.rawValue) }
+                                loadMore: { homeVM.loadMore(sectionId: BrowseSection.SectionType.home.rawValue) },
+                                focusResetID: feedFocusResetID
                             )
                             let isLoadingMore = homeVM.sections.contains { $0.isLoadingMore }
                             if isLoadingMore {
@@ -752,7 +765,8 @@ public struct HomeView: View {
                                     if let last = paginationTrigger {
                                         sectionVM.loadMoreIfNeeded(lastVideo: last)
                                     }
-                                }
+                                },
+                                focusResetID: feedFocusResetID
                             )
                         }
                         if sectionVM.isLoading {

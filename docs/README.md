@@ -22,6 +22,7 @@ undiscoverable until it is. Keep this under 100 lines; anything that doesn't fit
 | [explanation/reviewer-notes.md](explanation/reviewer-notes.md) | Code reviewer notes | unverified | 2026-09-11 |
 | [explanation/changelog-unreleased.md](explanation/changelog-unreleased.md) | Unreleased-changes draft notes | unverified | 2026-09-11 |
 | [explanation/task-89-short-detection-issue.md](explanation/task-89-short-detection-issue.md) | Shorts-detection issue investigation | unverified | 2026-09-11 |
+| [known-issues.md](known-issues.md) | Bugs we've seen and think we can fix | current | 2026-12-25 |
 | [how-to/localization.md](how-to/localization.md) | Localization how-to | current | 2026-09-11 |
 | [how-to/run-tests.md](how-to/run-tests.md) | How to run tests, target simulator, one-time setup | current | 2026-09-11 |
 | [how-to/device-logs.md](how-to/device-logs.md) | How to capture device/app logs (simulator + physical device) | current | 2026-09-11 |
