@@ -61,7 +61,14 @@ public final class PlaybackViewModel {
     var pendingWrongVideoCheck: Bool = false
     public internal(set) var isPlaying: Bool = false {
         didSet {
-            guard isPlaying, !oldValue else { return }
+            guard isPlaying != oldValue else { return }
+            #if canImport(UIKit)
+            // Keep the screen saver / auto-lock off exactly while video plays. Tied to
+            // isPlaying rather than set at each play site because many start paths
+            // (stream fallbacks, quality switches, autoplay) never set it themselves.
+            UIApplication.shared.isIdleTimerDisabled = isPlaying
+            #endif
+            guard isPlaying else { return }
             // fix13: Cross-process Darwin notification for regression-test timing.
             // XCTDarwinNotificationExpectation in WKHLSReplayRegressionUITests receives
             // this within ~1 ms when readyToPlay fires, bypassing XCTest's ~1.2 s UIKit
