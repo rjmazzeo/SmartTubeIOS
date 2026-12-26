@@ -1,6 +1,6 @@
 # tvOS playback: drop the dead primary path, then play as the signed-in account
 
-Date: 2026-12-26 · Status: Phase A done; Phase B next (B0 spike)
+Date: 2026-12-26 · Status: Phase A done. B0 spike done: B and C ruled out (TV client is SABR-only, cookie exchange refused). Next: decide on D (SABR), see "Where this leaves us"
 
 ## Why
 
@@ -83,19 +83,49 @@ comes from the child's own session, not an anonymous one).
 
 ### B0. Spike: what does the TV client return today? (decides B vs D)
 
-- [ ] Signed in on the simulator, and then on the Apple TV, log a `fetchPlayerInfoAuthenticated`
-      response for a few videos (public, age-restricted, members-only if available):
-      `streamingData` keys, whether `formats`/`adaptiveFormats` have `signatureCipher` or a
-      plain `url` with an `n` parameter, `hlsManifestUrl`, `serverAbrStreamingUrl`, and
-      the existing `D-16 SABR GET Bearer` result.
-- [ ] Note whether the URLs carry `rqh=1` / need `pot=` (TV client GVS PO token policy).
-- [ ] Side experiment C: same visionOS request, with the account's youtube.com cookies
-      (SAPISID + SAPISIDHASH) attached. Does `playabilityStatus` change for an
-      age-restricted video? Watch for anything that flags the account.
+- [x] Signed in on the simulator, log a `fetchPlayerInfoAuthenticated` response for a few
+      videos. Not yet repeated on the Apple TV or with age-restricted/members-only videos.
+- [x] Note whether the URLs carry `rqh=1` / need `pot=`.
+- [x] Side experiment C (cookies for visionOS).
 - Exit: if ciphered adaptive URLs are present → B1. If only SABR → write up D as its own
   plan. If cookies on visionOS give authenticated HLS → consider C instead (much smaller).
 
-### B1. Player JS + solver in JavaScriptCore (no WebKit)
+**B0 result (2026-12-26, tvOS simulator, parent account, 4 public videos).** Temporary logging
+in `fetchPlayerInfoAuthenticated` during `TVVideoPlaybackBenchmarkUITests`, since reverted.
+The same for every video:
+
+- `playabilityStatus` `OK`. `streamingData` keys: `adaptiveFormats`, `expiresInSeconds`,
+  `formats`, `serverAbrStreamingUrl`. **No `hlsManifestUrl`, no `dashManifestUrl`.**
+- `adaptiveFormats` (26–110 entries, H.264/VP9/AV1 up to 2160p, AAC/Opus, all with `initRange`
+  and `indexRange`): **no `url` and no `signatureCipher` on any of them.** They exist only as
+  format descriptions for SABR. There's nothing to decipher, so B1–B3 as written can't work.
+- `formats`: a single muxed itag 18 (360p H.264+AAC) with a plain URL, `c=TVHTML5`, an unsolved
+  `n`, and `rqh=1`. That's the only non-SABR stream, and 360p isn't worth a JS solver.
+- The existing D-16 probe (plain GET of `serverAbrStreamingUrl` with the Bearer token):
+  HTTP 403 `application/vnd.yt-ump`. SABR needs its protobuf POST protocol, not a GET.
+- C: the cookie exchange is refused for the device-code token. `OAuthLogin` returns 403, and
+  `Multilogin` (MultiBearer) returns `INVALID_TOKENS` / `RECOVERABLE`, so
+  `setSAPISID: nil`. With no cookies, C can't even be tried. This matches the comment in
+  `VideoPreloadCache.runPrefetch`.
+
+**Where this leaves us.** The only authenticated stream YouTube offers a TV client is SABR.
+- **D: SABR client.** Implement the UMP/SABR protocol: protobuf `VideoPlaybackAbrRequest`
+  POSTs to `serverAbrStreamingUrl`, parse UMP parts (media headers, media segments,
+  next-request policy, redirects), then rebuild fMP4 init + segments from `initRange`/`indexRange`
+  for H.264/AAC, and serve them to AVPlayer as a local HLS stream through
+  `AVAssetResourceLoaderDelegate` (or a loopback HTTP server). Open questions: does the TV
+  client's SABR need a PO token (`rqh=1` on itag 18 suggests GVS attestation)? Is a reference
+  implementation's licence compatible (SmartTube Android's MediaServiceCore,
+  LuanRT/googlevideo, yt-dlp's SABR work)? Size: several weeks. YouTube changes this protocol
+  more often than `/player`.
+- **Stay anonymous** (today's state after A). Account features stay as they are: tracking,
+  the child check, feeds. Videos that need the account (age-restricted, members-only,
+  account-private) don't play.
+- Before choosing, it's worth a cheap check of how much this matters: try a known
+  age-restricted and a members-only video on visionOS. If they fail, that's the concrete
+  cost of staying anonymous.
+
+### B1. Player JS + solver in JavaScriptCore (no WebKit) — ruled out by B0, kept for reference
 
 - [ ] Fetch the TV player JS (`/s/player/<id>/…/base.js`; we already fetch it for
       `signatureTimestamp` in `fetchSignatureTimestampIfNeeded`) and cache it by player ID.
