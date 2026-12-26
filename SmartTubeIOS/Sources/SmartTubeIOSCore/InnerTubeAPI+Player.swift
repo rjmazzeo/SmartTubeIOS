@@ -550,7 +550,8 @@ extension InnerTubeAPI {
                     return urls
                 }
                 tubeLog.notice(
-                    "fetchAuthenticatedTrackingURLs: no playbackTracking in WEB response for \(videoId, privacy: .public)")
+                    "fetchAuthenticatedTrackingURLs: no playbackTracking in WEB response for \(videoId, privacy: .public)"
+                )
             } catch {
                 tubeLog.error(
                     "fetchAuthenticatedTrackingURLs: WEB/SAPISIDHASH failed for \(videoId, privacy: .public): \(error, privacy: .public)"

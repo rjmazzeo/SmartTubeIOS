@@ -57,7 +57,9 @@ struct WatchtimeTrackerOverlapTests {
     }()
 
     private func queryValue(_ name: String, in url: URL?) -> String? {
-        url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value }
+        url.flatMap {
+            URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+        }
     }
 
     /// The fully-watched ping reports the whole video: st == et == len.
