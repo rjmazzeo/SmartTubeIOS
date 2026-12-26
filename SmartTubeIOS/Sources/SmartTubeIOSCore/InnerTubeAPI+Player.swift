@@ -656,27 +656,7 @@ extension InnerTubeAPI {
         if streamingData == nil, playabilityStatus != "OK" {
             let reason = playabilityReason ?? "This video is unavailable (\(playabilityStatus))"
             tubeLog.error("❌ parsePlayerInfo: unplayable — \(reason, privacy: .public)")
-            // Sign-in / age-gate: checked before IP-block so the caller shows "Sign In" not "Try Again".
-            // Covers both explicit playabilityStatus values and reason-string keywords.
-            let signInStatuses: Set<String> = ["LOGIN_REQUIRED", "AGE_VERIFICATION_REQUIRED", "AGE_CHECK_REQUIRED"]
-            if signInStatuses.contains(playabilityStatus) {
-                throw APIError.signInRequired
-            }
-            let lowerReason = reason.lowercased()
-            let signInKeywords = ["sign in", "age-restricted", "age restricted", "18+", "age verification"]
-            if signInKeywords.contains(where: { lowerReason.contains($0) }) {
-                throw APIError.signInRequired
-            }
-            // Check for IP-block signals before throwing the generic unavailable error.
-            // These keywords indicate YouTube is rejecting the request based on the source
-            // IP (VPN/proxy/shared datacenter). Throwing a distinct error type lets callers
-            // short-circuit the retry chain and show a targeted message.
-            let lower = lowerReason
-            let ipBlockKeywords = ["your ip", "ip address", "vpn", "proxy", "bot", "sign in to confirm"]
-            if ipBlockKeywords.contains(where: { lower.contains($0) }) {
-                throw APIError.ipBlocked(reason)
-            }
-            throw APIError.unavailable(reason)
+            throw Self.playabilityError(status: playabilityStatus, reason: reason)
         }
         var formats: [VideoFormat] = []
 
@@ -892,6 +872,31 @@ extension InnerTubeAPI {
                 endMs: endMs
             )
         }
+    }
+
+    // MARK: - Playability classification
+
+    /// Maps an unplayable `playabilityStatus` and its reason to the error callers act on.
+    ///
+    /// IP and bot checks come first. YouTube sends its bot check as `LOGIN_REQUIRED` with
+    /// "Sign in to confirm you’re not a bot". Classed as `signInRequired`, it sent signed-in
+    /// users through the whole fallback chain (about 20 `/player` calls per tap) from an IP
+    /// that was already flagged, which keeps the block going. `ipBlocked` stops the retries.
+    /// Match the bot phrase rather than "sign in to confirm": "Sign in to confirm your age" is
+    /// a real age gate.
+    static func playabilityError(status: String, reason: String) -> APIError {
+        let lower = reason.lowercased()
+        let ipBlockKeywords = ["not a bot", "your ip", "ip address", "vpn", "proxy", "bot"]
+        if ipBlockKeywords.contains(where: { lower.contains($0) }) {
+            return .ipBlocked(reason)
+        }
+        // Sign-in / age gate: the caller shows "Sign In" rather than "Try Again".
+        let signInStatuses: Set<String> = ["LOGIN_REQUIRED", "AGE_VERIFICATION_REQUIRED", "AGE_CHECK_REQUIRED"]
+        let signInKeywords = ["sign in", "age-restricted", "age restricted", "18+", "age verification"]
+        if signInStatuses.contains(status) || signInKeywords.contains(where: { lower.contains($0) }) {
+            return .signInRequired
+        }
+        return .unavailable(reason)
     }
 
     // MARK: - Tracking URL helpers

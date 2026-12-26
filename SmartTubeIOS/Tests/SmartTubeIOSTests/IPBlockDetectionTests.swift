@@ -15,12 +15,36 @@ struct IPBlockDetectionTests {
 
     // MARK: - Helpers
 
-    /// Mirrors the keyword heuristic in InnerTubeAPI+Player.swift so tests stay in sync.
-    /// If the keywords change in the implementation, this list must change too.
-    private func isIPBlockReason(_ reason: String) -> Bool {
-        let lower = reason.lowercased()
-        let keywords = ["your ip", "ip address", "vpn", "proxy", "bot", "sign in to confirm"]
-        return keywords.contains(where: { lower.contains($0) })
+    /// Runs the real classifier (`InnerTubeAPI.playabilityError`). An earlier copy of the
+    /// keyword list here passed while the real code never reached its IP-block check.
+    private func isIPBlockReason(_ reason: String, status: String = "UNPLAYABLE") -> Bool {
+        if case .ipBlocked = InnerTubeAPI.playabilityError(status: status, reason: reason) { return true }
+        return false
+    }
+
+    @Test("YouTube's bot check (LOGIN_REQUIRED) is an IP block, not a sign-in prompt")
+    func botCheckWithLoginRequiredIsIPBlock() {
+        // The live response: status LOGIN_REQUIRED, curly apostrophe.
+        #expect(isIPBlockReason("Sign in to confirm you\u{2019}re not a bot", status: "LOGIN_REQUIRED"))
+        #expect(isIPBlockReason("Sign in to confirm you're not a bot.", status: "LOGIN_REQUIRED"))
+    }
+
+    @Test("an age gate stays a sign-in prompt")
+    func ageGateIsSignIn() {
+        let error = InnerTubeAPI.playabilityError(status: "LOGIN_REQUIRED", reason: "Sign in to confirm your age")
+        guard case .signInRequired = error else {
+            Issue.record("Age gate classified as \(error), expected signInRequired")
+            return
+        }
+    }
+
+    @Test("a plain LOGIN_REQUIRED without a bot reason stays a sign-in prompt")
+    func plainLoginRequiredIsSignIn() {
+        let error = InnerTubeAPI.playabilityError(status: "LOGIN_REQUIRED", reason: "This video is private")
+        guard case .signInRequired = error else {
+            Issue.record("Classified as \(error), expected signInRequired")
+            return
+        }
     }
 
     // MARK: - Keyword heuristic
@@ -50,7 +74,7 @@ struct IPBlockDetectionTests {
         #expect(isIPBlockReason("This content is not available to bots."))
     }
 
-    @Test("'sign in to confirm' triggers IP-block classification")
+    @Test("the bot-check sentence triggers IP-block classification")
     func signInToConfirmKeyword() {
         #expect(isIPBlockReason("Sign in to confirm you're not a bot."))
     }
