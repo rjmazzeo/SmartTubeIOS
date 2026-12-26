@@ -581,6 +581,14 @@ extension PlaybackViewModel {
             playerLog.notice("[loadAsync] localFileURL set but file not accessible, falling through: \(localURL.path)")
         }
 
+        // Resolve the resume point before any network call: fallback stream paths
+        // (e.g. after the primary client's signInRequired) restore it too, and
+        // assigning unconditionally drops any value left over from a previous video.
+        savedPositionToRestore = await VideoStateStore.shared.resumePosition(for: video)
+        if let pos = savedPositionToRestore {
+            playerLog.notice("Restoring position \(Int(pos))s for \(video.id)")
+        }
+
         do {
             // --- Cache-first load ---
             // Check VideoPreloadCache for all data types. Fresh hits skip the network
@@ -752,11 +760,12 @@ extension PlaybackViewModel {
                 sponsorCached = true  // disabled/excluded — no fetch needed in Phase 2
             }
 
-            // Restore saved watch position (mirrors VideoStateController)
-            let savedState = await VideoStateStore.shared.state(for: video.id)
-            if let pos = savedState?.position, pos > 5 {
+            // The feed may not have known the duration; retry with the player's.
+            if savedPositionToRestore == nil,
+                let pos = await VideoStateStore.shared.resumePosition(for: video, duration: info.video.duration)
+            {
                 savedPositionToRestore = pos
-                playerLog.notice("Restoring position \(Int(pos))s for \(video.id)")
+                playerLog.notice("Restoring position \(Int(pos))s for \(video.id) (player duration)")
             }
             // Filter the quality picker to only heights that the HLS manifest actually
             // offers. The iOS player response lists all adaptive CDN formats at every

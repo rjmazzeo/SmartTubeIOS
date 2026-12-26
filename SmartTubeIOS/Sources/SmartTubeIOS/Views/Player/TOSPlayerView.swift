@@ -477,8 +477,7 @@ public struct TOSPlayerView: View {
             // We seek once the player reports .playing or .paused (i.e. after onReady fires)
             // so the IFrame API is ready to accept seekTo() calls.
             .task {
-                let saved = await VideoStateStore.shared.state(for: video.id)?.position ?? 0
-                guard saved > 1 else { return }
+                guard let saved = await VideoStateStore.shared.resumePosition(for: video) else { return }
                 // Poll briefly for player readiness before seeking.
                 for _ in 0..<20 {
                     try? await Task.sleep(nanoseconds: 250_000_000)

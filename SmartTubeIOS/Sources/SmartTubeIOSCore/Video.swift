@@ -30,6 +30,9 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     /// on YouTube's CDN returns a blank black image rather than a real thumb.
     public var hasPortraitThumbnail: Bool
     public var watchProgress: Double?  // 0.0 – 1.0
+    /// YouTube's exact resume point for the signed-in account, from a TV tile's
+    /// `watchEndpoint.startTimeSeconds`. Only set alongside `watchProgress`.
+    public var resumeSeconds: TimeInterval?
     public var playlistId: String?
     public var playlistIndex: Int?
     /// The playlist-entry token for this video within the playlist it was fetched from
@@ -56,7 +59,7 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, title, channelTitle, channelId, description, thumbnailURL, duration
         case viewCount, publishedAt, publishedTimeText, isLive, isUpcoming, isShort, hasPortraitThumbnail
-        case watchProgress, playlistId, playlistIndex, setVideoId, badges
+        case watchProgress, resumeSeconds, playlistId, playlistIndex, setVideoId, badges
         case notInterestedToken, dontLikeToken, hideChannelToken
         case deArrowTitle, deArrowThumbnailTimestamp
         // localFileURL intentionally omitted — runtime only, never persisted to cache JSON
@@ -79,6 +82,7 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
         isMostRelevant: Bool = false,
         hasPortraitThumbnail: Bool = false,
         watchProgress: Double? = nil,
+        resumeSeconds: TimeInterval? = nil,
         playlistId: String? = nil,
         playlistIndex: Int? = nil,
         setVideoId: String? = nil,
@@ -103,6 +107,7 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
         self.isMostRelevant = isMostRelevant
         self.hasPortraitThumbnail = hasPortraitThumbnail
         self.watchProgress = watchProgress
+        self.resumeSeconds = resumeSeconds
         self.playlistId = playlistId
         self.playlistIndex = playlistIndex
         self.setVideoId = setVideoId

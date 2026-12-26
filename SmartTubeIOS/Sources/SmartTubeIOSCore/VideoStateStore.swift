@@ -34,6 +34,10 @@ public actor VideoStateStore: UserDefaultsBackedStore {
 
     static let defaultsKey = "st_video_states"
     private static let maxEntries = 1_000
+    /// Positions at or below this many seconds aren't worth resuming.
+    private static let minRestorePosition: TimeInterval = 5
+    /// Fractions at or past this count as finished — mirrors Android's RESTORE_POSITION_PERCENTS.
+    private static let maxRestoreFraction = 0.95
 
     private var states: [String: State] = [:]
     var defaults: UserDefaults
@@ -64,13 +68,40 @@ public actor VideoStateStore: UserDefaultsBackedStore {
     /// (< 5 s) or near the end (> 95 %) — mirrors Android's RESTORE_POSITION_PERCENTS.
     public func save(videoId: String, position: TimeInterval, duration: TimeInterval) {
         let fraction = duration > 1 ? min(position / duration, 1.0) : 0.0
-        if position > 5, fraction < 0.95 {
+        if position > Self.minRestorePosition, fraction < Self.maxRestoreFraction {
             states[videoId] = State(position: position, watchedFraction: fraction)
             prune()
         } else {
             states.removeValue(forKey: videoId)
         }
         persist()
+    }
+
+    /// Where playback of `video` should start, or nil to start from the beginning.
+    ///
+    /// Prefers the position saved on this device; otherwise falls back to YouTube's
+    /// own resume signal — the exact `Video.resumeSeconds` when the tile carried it,
+    /// else `Video.watchProgress` (whole percent) — so videos partly watched on
+    /// another device resume here too.
+    /// `duration` overrides `video.duration` when the player knows it more precisely.
+    public func resumePosition(for video: Video, duration: TimeInterval? = nil) -> TimeInterval? {
+        if let saved = states[video.id]?.position, saved > Self.minRestorePosition {
+            return saved
+        }
+        return Self.remoteResumePosition(
+            watchProgress: video.watchProgress, resumeSeconds: video.resumeSeconds,
+            duration: duration ?? video.duration)
+    }
+
+    /// YouTube's resume point in seconds, using the same thresholds as `save`.
+    nonisolated static func remoteResumePosition(
+        watchProgress: Double?, resumeSeconds: TimeInterval?, duration: TimeInterval?
+    ) -> TimeInterval? {
+        guard let watchProgress, let duration, duration > 1,
+            watchProgress > 0, watchProgress < maxRestoreFraction
+        else { return nil }
+        let position = resumeSeconds ?? watchProgress * duration
+        return position > minRestorePosition && position < duration ? position : nil
     }
 
     /// Removes any saved position for `videoId` (e.g. when the user finishes watching).

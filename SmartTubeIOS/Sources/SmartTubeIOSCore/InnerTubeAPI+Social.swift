@@ -182,7 +182,9 @@ extension InnerTubeAPI {
             webBody["videoId"] = videoId
             let tvData = try await postTV(endpoint: "next", body: tvBody)
             let webData = try await post(endpoint: "next", body: webBody)
-            let videos = parseRelatedVideos(from: webData)  // WEB client has compactVideoRenderer; TV client does not
+            let webVideos = parseRelatedVideos(from: webData)  // WEB client has compactVideoRenderer; TV client does not
+            // WEB is unauthenticated, so copy the account's watch progress from the TV tiles.
+            let videos = Self.applyingWatchProgress(from: parseTiles(from: tvData), to: webVideos)
             let status = parseLikeStatus(from: tvData)
             let chapters = parseChapters(from: webData)
             tubeLog.notice(
@@ -295,6 +297,38 @@ extension InnerTubeAPI {
         return Array(videos.prefix(25))
     }
 
+    /// All `tileRenderer` videos in a TVHTML5 response, in document order.
+    private func parseTiles(from json: [String: Any]) -> [Video] {
+        var videos: [Video] = []
+        func walk(_ obj: Any, depth: Int = 0) {
+            guard depth < 50 else { return }
+            if let dict = obj as? [String: Any] {
+                if let tile = dict["tileRenderer"] as? [String: Any], let v = parseTileRenderer(tile) {
+                    videos.append(v)
+                } else {
+                    for value in dict.values { walk(value, depth: depth + 1) }
+                }
+            } else if let arr = obj as? [Any] {
+                for item in arr { walk(item, depth: depth + 1) }
+            }
+        }
+        walk(json)
+        return videos
+    }
+
+    /// Copies `watchProgress`/`resumeSeconds` from `source` onto matching videos (by ID) in `videos`.
+    static func applyingWatchProgress(from source: [Video], to videos: [Video]) -> [Video] {
+        var progress: [String: Video] = [:]
+        for video in source where video.watchProgress != nil { progress[video.id] = progress[video.id] ?? video }
+        return videos.map { video in
+            guard let match = progress[video.id] else { return video }
+            var enriched = video
+            enriched.watchProgress = match.watchProgress
+            enriched.resumeSeconds = match.resumeSeconds
+            return enriched
+        }
+    }
+
     /// Parses video chapters from a `/next` response.
     /// Chapters live in `engagementPanels[].engagementPanelSectionListRenderer
     ///   .content.macroMarkersListRenderer.contents[].macroMarkersListItemRenderer`.
@@ -308,17 +342,12 @@ extension InnerTubeAPI {
             if let dict = obj as? [String: Any] {
                 if let renderer = dict["macroMarkersListItemRenderer"] as? [String: Any] {
                     let title = (renderer["title"] as? [String: Any]).flatMap { extractText($0) } ?? ""
-                    // startTimeSeconds arrives as Int, Double, or NSNumber depending on
-                    // how JSONSerialization bridges the JSON number — handle all three.
                     let startTime: TimeInterval? = {
                         if let watchEndpoint = (renderer["onTap"] as? [String: Any])
-                            .flatMap({ $0["watchEndpoint"] as? [String: Any] })
+                            .flatMap({ $0["watchEndpoint"] as? [String: Any] }),
+                            let seconds = Self.seconds(from: watchEndpoint["startTimeSeconds"])
                         {
-                            let raw = watchEndpoint["startTimeSeconds"]
-                            if let n = raw as? Int { return TimeInterval(n) }
-                            if let n = raw as? Double { return n }
-                            if let n = raw as? NSNumber { return n.doubleValue }
-                            if let s = raw as? String { return TimeInterval(s) }
+                            return seconds
                         }
                         // Fallback: parse the visible time description (e.g. "1:23")
                         return (renderer["timeDescription"] as? [String: Any])

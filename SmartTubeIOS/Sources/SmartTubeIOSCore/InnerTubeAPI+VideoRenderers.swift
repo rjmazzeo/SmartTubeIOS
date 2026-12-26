@@ -606,7 +606,7 @@ extension InnerTubeAPI {
 
     // MARK: – TVHTML5 tileRenderer parser (Android TileItem methodology)
     // Mirrors: TileItem.getVideoId(), getTitle(), getThumbnails(), getBadgeText(), getChannelId()
-    private func parseTileRenderer(_ tile: [String: Any]) -> Video? {
+    func parseTileRenderer(_ tile: [String: Any]) -> Video? {
         // Only parse video tiles — require the content type to be explicitly set.
         // Tiles with nil or non-video contentType (e.g. ads with customData/onFirstVisibleCommand)
         // are silently dropped. Android: TILE_CONTENT_TYPE_VIDEO
@@ -744,6 +744,10 @@ extension InnerTubeAPI {
             ($0["thumbnailOverlayResumePlaybackRenderer"] as? [String: Any])
                 .flatMap { $0["percentDurationWatched"] as? Double }
         }.first.map { $0 / 100.0 }
+
+        // The tile's watch endpoint carries the account's exact resume point. Only trust it
+        // when the resume overlay is present, so other start offsets aren't mistaken for one.
+        let resumeSeconds = watchProgress == nil ? nil : Self.seconds(from: watchEndpoint?["startTimeSeconds"])
 
         // isLive: thumbnailOverlay style == "LIVE" — Android: TileItem.isLive()
         let isLive =
@@ -902,6 +906,7 @@ extension InnerTubeAPI {
             isUpcoming: isUpcoming,
             isShort: isShort,
             watchProgress: watchProgress,
+            resumeSeconds: resumeSeconds,
             setVideoId: setVideoId,
             badges: []
         )

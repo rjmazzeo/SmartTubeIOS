@@ -117,4 +117,66 @@ struct VideoStateStoreTests {
         #expect(stateA?.position == 30)
         #expect(stateB?.position == 60)
     }
+
+    // MARK: - Resume position
+
+    private func makeVideo(id: String = "resume123456", progress: Double?, duration: TimeInterval? = 600) -> Video {
+        Video(id: id, title: "t", channelTitle: "c", duration: duration, watchProgress: progress)
+    }
+
+    @Test("Resume prefers the position saved on this device over YouTube's")
+    func resumePrefersLocal() async {
+        let store = makeStore()
+        await store.save(videoId: "resume123456", position: 120, duration: 600)
+        let pos = await store.resumePosition(for: makeVideo(progress: 0.5))
+        #expect(pos == 120)
+    }
+
+    @Test("Resume falls back to YouTube's watched fraction")
+    func resumeFallsBackToRemote() async {
+        let store = makeStore()
+        let pos = await store.resumePosition(for: makeVideo(progress: 0.5))
+        #expect(pos == 300)
+    }
+
+    @Test("Player-reported duration overrides the feed duration")
+    func resumeUsesPlayerDuration() async {
+        let store = makeStore()
+        let pos = await store.resumePosition(for: makeVideo(progress: 0.5, duration: nil), duration: 200)
+        #expect(pos == 100)
+    }
+
+    @Test(
+        "No resume when YouTube's progress is missing, near the start, or finished",
+        arguments: [nil, 0.0, 0.005, 0.95, 1.0] as [Double?])
+    func resumeRemoteThresholds(progress: Double?) async {
+        let store = makeStore()
+        let pos = await store.resumePosition(for: makeVideo(progress: progress))
+        #expect(pos == nil)
+    }
+
+    @Test("Exact resume seconds win over the rounded fraction")
+    func resumePrefersRemoteSeconds() async {
+        let store = makeStore()
+        var video = makeVideo(progress: 0.5)
+        video.resumeSeconds = 287
+        let pos = await store.resumePosition(for: video)
+        #expect(pos == 287)
+    }
+
+    @Test("Resume seconds past the duration are ignored")
+    func resumeSecondsPastDuration() async {
+        let store = makeStore()
+        var video = makeVideo(progress: 0.5)
+        video.resumeSeconds = 700
+        let pos = await store.resumePosition(for: video)
+        #expect(pos == nil)
+    }
+
+    @Test("No remote resume without a duration")
+    func resumeRemoteNeedsDuration() async {
+        let store = makeStore()
+        let pos = await store.resumePosition(for: makeVideo(progress: 0.5, duration: nil))
+        #expect(pos == nil)
+    }
 }

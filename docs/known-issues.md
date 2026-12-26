@@ -3,6 +3,21 @@
 Bugs we've seen and think we can fix, newest first. Each entry says how it was found and what
 we suspect; delete it when the fix lands. Seen on the tvOS simulator unless noted.
 
+## Player
+
+Found while verifying resume-from-YouTube (2026-12-25).
+
+- **Related videos are always empty.** `fetchNextInfo` logs `[parseRelatedVideos] found=0` for
+  every video: the WEB `/next` response no longer contains `compactVideoRenderer`. The signed-in
+  TV `/next` response has the related list as `tileRenderer`s under
+  `singleColumnWatchNextResults.pivot` (mixed with other shelves), so parsing those is the likely
+  fix — and would carry the account's watch progress for free.
+- **Primary player request fails with `signInRequired`** for ordinary videos when signed in, and
+  every load drops into the fallback chain (`PlaybackViewModel+Fallback.swift`), costing ~1 s.
+- **Player focus and hierarchy:** pressing Select to show the controls focuses
+  `player.nextBtn` rather than play/pause or the scrubber, and the hierarchy has two
+  `player.titleLabel` / `player.backButton` elements.
+
 ## tvOS feed rows (Home shelves, section grids)
 
 Found while verifying row focus memory (2026-12-25). The first two items also happen on the

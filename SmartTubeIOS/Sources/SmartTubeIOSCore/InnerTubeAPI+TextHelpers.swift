@@ -37,6 +37,16 @@ extension InnerTubeAPI {
         return extractText(dict)
     }
 
+    /// Reads a seconds value that JSONSerialization may bridge as Int, Double,
+    /// NSNumber or String (e.g. `watchEndpoint.startTimeSeconds`).
+    static func seconds(from raw: Any?) -> TimeInterval? {
+        if let n = raw as? Int { return TimeInterval(n) }
+        if let n = raw as? Double { return n }
+        if let n = raw as? NSNumber { return n.doubleValue }
+        if let s = raw as? String { return TimeInterval(s) }
+        return nil
+    }
+
     func parseDuration(_ text: String) -> TimeInterval? {
         let parts = text.split(separator: ":").compactMap { Int($0) }
         switch parts.count {
