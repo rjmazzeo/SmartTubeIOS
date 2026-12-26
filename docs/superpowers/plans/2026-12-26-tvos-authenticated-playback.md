@@ -1,6 +1,6 @@
 # tvOS playback: drop the dead primary path, then play as the signed-in account
 
-Date: 2026-12-26 · Status: Phase A done; B/C ruled out; D not pursued. Spike E (WebKit on tvOS): S1 done on simulator and Apple TV; render capped at 360p (no MSE), extract has nothing to extract
+Date: 2026-12-26 · Status: Phase A done; B/C ruled out; D not pursued. Spike E (WebKit on tvOS) **stopped** 2026-12-26: render capped at 360p (no MSE on tvOS), extract has nothing to extract. Parked; watching upstream
 
 ## Decision (2026-12-26): park it
 
@@ -17,6 +17,11 @@ exchange. Also worth checking yt-dlp's TV client notes and SmartTube Android's
 MediaServiceCore. Re-run B0 (the logging is described below) if any of them changes.
 
 ## Spike E: the system WKWebView on tvOS (branch `spike/tvos-webkit`)
+
+**Decision (2026-12-26): stopped.** A signed-in 360p web player isn't worth building, and the
+MediaSource shim (1–3 weeks, fragile) isn't either, unless it turns out to fix outstanding
+issues. The spike code stays on the pushed `spike/tvos-webkit` branch (launch with
+`--spike-webkit=<videoId>`) and can be re-run if tvOS WebKit gains MediaSource.
 
 Idea (2026-12-26, from [tvOSBrowser](https://github.com/jvanakker/tvOSBrowser)): the tvOS SDK
 has no WebKit, but the runtime does. `dlopen("/System/Library/Frameworks/WebKit.framework/WebKit")`,
