@@ -182,7 +182,8 @@ extension InnerTubeAPI {
             webBody["videoId"] = videoId
             let tvData = try await postTV(endpoint: "next", body: tvBody)
             let webData = try await post(endpoint: "next", body: webBody)
-            let webVideos = parseRelatedVideos(from: webData)  // WEB client has compactVideoRenderer; TV client does not
+            // WEB client has compactVideoRenderer; TV client does not.
+            let webVideos = parseRelatedVideos(from: webData)
             // WEB is unauthenticated, so copy the account's watch progress from the TV tiles.
             let videos = Self.applyingWatchProgress(from: parseTiles(from: tvData), to: webVideos)
             let status = parseLikeStatus(from: tvData)

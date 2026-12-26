@@ -31,7 +31,13 @@ struct TVHomeShelfRowsTests {
         if let continuation {
             list["continuations"] = [["nextContinuationData": ["continuation": continuation]]]
         }
-        return ["contents": ["tvBrowseRenderer": ["content": ["tvSurfaceContentRenderer": ["content": ["sectionListRenderer": list]]]]]]
+        return [
+            "contents": [
+                "tvBrowseRenderer": [
+                    "content": ["tvSurfaceContentRenderer": ["content": ["sectionListRenderer": list]]]
+                ]
+            ]
+        ]
     }
 
     @Test("each shelfRenderer becomes its own row with its title, in order")
@@ -81,7 +87,8 @@ struct TVHomeShelfRowsTests {
             "continuationContents": [
                 "sectionListContinuation": [
                     "contents": [
-                        shelf(title: ["title": ["simpleText": "Science"]], ids: ["s1", "s2"], rowContinuation: "row-s"),
+                        shelf(
+                            title: ["title": ["simpleText": "Science"]], ids: ["s1", "s2"], rowContinuation: "row-s"),
                         shelf(title: ["title": ["simpleText": "Baking"]], ids: ["k1"], rowContinuation: "row-k"),
                     ],
                     "continuations": [["nextContinuationData": ["continuation": "page-3"]]],

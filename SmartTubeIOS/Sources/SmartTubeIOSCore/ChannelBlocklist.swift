@@ -113,9 +113,15 @@ public final class ChannelBlocklistService {
         public var url: URL {
             switch self {
             case .aiSListBlocklist:
-                URL(string: "https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_blocklist_channelids.txt")!
+                URL(
+                    string:
+                        "https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_blocklist_channelids.txt"
+                )!
             case .aiSListWarnlist:
-                URL(string: "https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_warnlist_channelids.txt")!
+                URL(
+                    string:
+                        "https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_warnlist_channelids.txt"
+                )!
             }
         }
     }

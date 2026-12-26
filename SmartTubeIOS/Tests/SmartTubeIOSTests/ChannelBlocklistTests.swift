@@ -102,7 +102,9 @@ struct BlocklistParseVideoGroupTests {
         await api.setChannelBlocklistForTesting(list)
 
         let json: [String: Any] = [
-            "items": [renderer(videoId: "BLOCKED", channelId: blockedID), renderer(videoId: "OK", channelId: allowedID)]
+            "items": [
+                renderer(videoId: "BLOCKED", channelId: blockedID), renderer(videoId: "OK", channelId: allowedID),
+            ]
         ]
         let group = try await api.parseVideoGroupForTesting(json, title: nil)
         #expect(group.videos.map(\.id) == ["OK"])

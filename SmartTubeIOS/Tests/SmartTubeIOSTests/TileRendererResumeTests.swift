@@ -29,7 +29,9 @@ private func makeTile(startTimeSeconds: Any?, percent: Double?) -> [String: Any]
 
 private func parse(_ tile: [String: Any]) async throws -> Video {
     let response: [String: Any] = [
-        "contents": ["sectionListRenderer": ["contents": [["itemSectionRenderer": ["contents": [["tileRenderer": tile]]]]]]]
+        "contents": [
+            "sectionListRenderer": ["contents": [["itemSectionRenderer": ["contents": [["tileRenderer": tile]]]]]]
+        ]
     ]
     let group = try await InnerTubeAPI().parseVideoGroupForTesting(response, title: nil)
     return try #require(group.videos.first)

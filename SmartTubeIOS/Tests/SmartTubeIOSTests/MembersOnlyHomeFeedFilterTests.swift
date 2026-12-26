@@ -244,7 +244,7 @@ struct MembersOnlyHomeFeedFilterTests {
                         "metadataBadgeRenderer": [
                             "style": "BADGE_STYLE_TYPE_PROMOTED",
                             "label": "YouTube featured",
-                            "trackingParams": "CCAQpKcPGAUiEwj9rrjw48iYAxWoBWMBHeh9Gvw="
+                            "trackingParams": "CCAQpKcPGAUiEwj9rrjw48iYAxWoBWMBHeh9Gvw=",
                         ]
                     ]
                 ],
@@ -257,10 +257,10 @@ struct MembersOnlyHomeFeedFilterTests {
                             "style": "BADGE_STYLE_TYPE_MEMBERS_ONLY",
                             "label": "Members only",
                             "trackingParams": "CCAQpKcPGAUiEwj9rrjw48iYAxWoBWMBHeh9Gvw=",
-                            "iconSourceUrl": "https://www.youtube.com/img/sponsorships/sponsors_default_badge.png"
+                            "iconSourceUrl": "https://www.youtube.com/img/sponsorships/sponsors_default_badge.png",
                         ]
                     ]
-                ]
+                ],
             ]
         )
         let response = makeBrowseResponse(tiles: [tile])
@@ -281,7 +281,7 @@ struct MembersOnlyHomeFeedFilterTests {
                         "metadataBadgeRenderer": [
                             "style": "BADGE_STYLE_TYPE_PROMOTED",
                             "label": "YouTube featured",
-                            "trackingParams": "CCAQpKcPGAUiEwj9rrjw48iYAxWoBWMBHeh9Gvw="
+                            "trackingParams": "CCAQpKcPGAUiEwj9rrjw48iYAxWoBWMBHeh9Gvw=",
                         ]
                     ]
                 ]
