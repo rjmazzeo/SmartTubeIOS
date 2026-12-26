@@ -8,7 +8,26 @@ import ObjectiveC
 import SwiftUI
 import os
 
-private let spikeLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "spike", category: "WebKitSpike")
+private let osLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "spike", category: "WebKitSpike")
+
+/// Logs to os_log and appends to Library/Caches/spike.log, which `devicectl device copy from`
+/// can read back from the Apple TV.
+private enum spikeLog {
+    static let fileURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("spike.log")
+    static func notice(_ message: String) { write(message); osLog.notice("\(message)") }
+    static func error(_ message: String) { write(message); osLog.error("\(message)") }
+    private static func write(_ message: String) {
+        let line = "\(Date().formatted(.iso8601)) \(message)\n"
+        if let handle = try? FileHandle(forWritingTo: fileURL) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: fileURL)
+        }
+    }
+}
 
 // MARK: - Mirrors of the WebKit API we need
 
@@ -35,12 +54,12 @@ private enum SpikeWebKit {
     /// Loads WebKit and returns the WKWebView / WKWebViewConfiguration classes cast to our mirrors.
     static func load() -> (SpikeWKWebView.Type, SpikeWKConfiguration.Type)? {
         let handle = dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW)
-        spikeLog.notice("SPIKE dlopen WebKit: \(handle != nil ? "ok" : String(cString: dlerror()), privacy: .public)")
+        spikeLog.notice("SPIKE dlopen WebKit: \(handle != nil ? "ok" : String(cString: dlerror()))")
         for name in [
             "WKWebView", "WKWebViewConfiguration", "WKUserScript", "WKUserContentController", "WKWebsiteDataStore",
         ] {
             spikeLog.notice(
-                "SPIKE class \(name, privacy: .public): \(NSClassFromString(name) != nil, privacy: .public)")
+                "SPIKE class \(name): \(NSClassFromString(name) != nil)")
         }
         guard let webViewClass = NSClassFromString("WKWebView"),
             let configClass = NSClassFromString("WKWebViewConfiguration")
@@ -70,6 +89,7 @@ final class TVWebKitSpikeModel {
     init(videoID: String) { self.videoID = videoID }
 
     func start() async {
+        try? FileManager.default.removeItem(at: spikeLog.fileURL)
         guard let (webViewType, configType) = SpikeWebKit.load() else {
             status = "WebKit unavailable"
             return
@@ -79,12 +99,12 @@ final class TVWebKitSpikeModel {
         if let prefsClass = NSClassFromString("WKPreferences") as? NSObject.Type,
             let features = prefsClass.value(forKey: "_features") as? [NSObject]
         {
-            spikeLog.notice("SPIKE _features count=\(features.count, privacy: .public)")
+            spikeLog.notice("SPIKE _features count=\(features.count)")
             for f in features {
                 let key = (f.value(forKey: "key") as? String) ?? "?"
                 if key.localizedCaseInsensitiveContains("mediasource") || key.localizedCaseInsensitiveContains("MSE") {
                     let def = (f.value(forKey: "defaultValue") as? Bool).map(String.init) ?? "?"
-                    spikeLog.notice("SPIKE feature \(key, privacy: .public) default=\(def, privacy: .public)")
+                    spikeLog.notice("SPIKE feature \(key) default=\(def)")
                     mseFeatures.append(f)
                 }
             }
@@ -98,7 +118,7 @@ final class TVWebKitSpikeModel {
                 typealias SetFeature = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
                 let fn = unsafeBitCast(prefs.method(for: sel), to: SetFeature.self)
                 for f in mseFeatures { fn(prefs, sel, true, f) }
-                spikeLog.notice("SPIKE enabled \(mseFeatures.count, privacy: .public) MSE features")
+                spikeLog.notice("SPIKE enabled \(mseFeatures.count) MSE features")
             }
         }
         config.allowsInlineMediaPlayback = true
@@ -108,19 +128,19 @@ final class TVWebKitSpikeModel {
             for name in ["_setMediaSourceEnabled:", "_setManagedMediaSourceEnabled:", "_setMediaCapabilityGrantsEnabled:"] {
                 let sel = NSSelectorFromString(name)
                 guard prefs.responds(to: sel) else {
-                    spikeLog.notice("SPIKE pref \(name, privacy: .public) unavailable")
+                    spikeLog.notice("SPIKE pref \(name) unavailable")
                     continue
                 }
                 typealias SetBool = @convention(c) (AnyObject, Selector, Bool) -> Void
                 unsafeBitCast(prefs.method(for: sel), to: SetBool.self)(prefs, sel, true)
-                spikeLog.notice("SPIKE pref \(name, privacy: .public) set")
+                spikeLog.notice("SPIKE pref \(name) set")
             }
         }
         let wv = webViewType.init(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), configuration: config)
         let useIPad = ProcessInfo.processInfo.arguments.contains("--spike-ua=ipad")
         wv.customUserAgent = useIPad ? SpikeWebKit.iPadUA : SpikeWebKit.safariUA
         webView = wv as? UIView
-        spikeLog.notice("SPIKE WKWebView created: \(String(describing: type(of: wv)), privacy: .public)")
+        spikeLog.notice("SPIKE WKWebView created: \(String(describing: type(of: wv)))")
 
         guard let url = URL(string: "https://\(useIPad ? "m" : "www").youtube.com/watch?v=\(videoID)") else { return }
         _ = wv.loadRequest(URLRequest(url: url))
@@ -131,13 +151,13 @@ final class TVWebKitSpikeModel {
         for tick in 0..<20 {
             try? await Task.sleep(for: .seconds(1.5))
             let report = await evaluate(wv, Self.probeJS)
-            spikeLog.notice("SPIKE probe t=\(Double(tick) * 1.5, privacy: .public)s \(report, privacy: .public)")
+            spikeLog.notice("SPIKE probe t=\(Double(tick) * 1.5)s \(report)")
             if tick == 4 {
                 _ = await evaluate(wv, Self.clientProbeJS(videoID: videoID))
             }
             if tick >= 6 {
                 let clients = await evaluate(wv, "JSON.stringify(window.__spikeClients || null)")
-                spikeLog.notice("SPIKE clients t=\(Double(tick) * 1.5, privacy: .public)s \(clients, privacy: .public)")
+                spikeLog.notice("SPIKE clients t=\(Double(tick) * 1.5)s \(clients)")
                 if hlsURL == nil, let data = clients.data(using: .utf8),
                     let map = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]]
                 {
@@ -168,7 +188,7 @@ final class TVWebKitSpikeModel {
         for tick in 0..<8 {
             try? await Task.sleep(for: .seconds(1))
             spikeLog.notice(
-                "SPIKE avplayer t=\(tick, privacy: .public)s status=\(item.status.rawValue, privacy: .public) time=\(player.currentTime().seconds, privacy: .public) err=\(String(describing: item.error), privacy: .public)"
+                "SPIKE avplayer t=\(tick)s status=\(item.status.rawValue) time=\(player.currentTime().seconds) err=\(String(describing: item.error))"
             )
         }
         status = "done"
