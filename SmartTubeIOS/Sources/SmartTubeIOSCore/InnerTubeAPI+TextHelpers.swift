@@ -15,6 +15,14 @@ extension InnerTubeAPI {
         return nil
     }
 
+    /// Returns `accessibility.accessibilityData.label` from a text object. TVHTML5 tiles show
+    /// abbreviated text ("1d ago", "315K") and keep the full wording ("1 day ago") here.
+    func accessibilityLabel(_ dict: [String: Any]) -> String? {
+        let label =
+            ((dict["accessibility"] as? [String: Any])?["accessibilityData"] as? [String: Any])?["label"] as? String
+        return label?.isEmpty == false ? label : nil
+    }
+
     /// For collab videos YouTube renders the author line as multiple runs, e.g.
     /// [{"text":"Inequality Media", browseId:"UC_IM"}, {"text":" and "},
     ///  {"text":"Robert Reich", browseId:"UC_RBR"}].

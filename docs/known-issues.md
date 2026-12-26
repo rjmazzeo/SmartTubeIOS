@@ -29,6 +29,14 @@ Found while verifying resume-from-YouTube (2026-12-25).
 
 ## tvOS feed rows (Home shelves, section grids)
 
+Found while adding the age to video cards (2026-12-26).
+
+- **TV tiles never show a view count.** TVHTML5 tiles now put views on the *first* metadata line,
+  after the channel name (`315K`, accessibility label "315 thousand views"), but the `viewCount`
+  closure in `parseTileRenderer` (`InnerTubeAPI+VideoRenderers.swift`) scans `lines.dropFirst()`.
+  The publish date had the same bug; it now scans every item after the channel name, which is
+  probably the fix here too. Fixing it adds a views line under every card, so check the layout.
+
 Found while verifying row focus memory (2026-12-25). The first two items also happen on the
 commit before that change.
 

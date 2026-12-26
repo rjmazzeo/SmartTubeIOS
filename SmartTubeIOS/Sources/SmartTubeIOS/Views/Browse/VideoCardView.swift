@@ -447,7 +447,7 @@ public struct VideoCardView: View {
                     if !dur.isEmpty { durationBadge(dur) }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if let label = uploadDateLabel { durationBadge(label) }
+                    if let label = thumbnailDateLabel { durationBadge(label) }
                 }
                 .overlay(alignment: .topLeading) {
                     if video.isLive { liveBadge }
@@ -461,19 +461,22 @@ public struct VideoCardView: View {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(2, reservesSpace: true)
                     .accessibilityIdentifier("video.card.title")
-                Text(video.channelTitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .onTapGesture {
-                        guard let channelId = video.channelId, !channelId.isEmpty else { return }
-                        NotificationCenter.default.post(
-                            name: .openChannel,
-                            object: nil,
-                            userInfo: ["channelId": channelId, "channelTitle": video.channelTitle]
-                        )
-                    }
-                    .accessibilityIdentifier("video.card.channelName")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(video.channelTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .onTapGesture {
+                            guard let channelId = video.channelId, !channelId.isEmpty else { return }
+                            NotificationCenter.default.post(
+                                name: .openChannel,
+                                object: nil,
+                                userInfo: ["channelId": channelId, "channelTitle": video.channelTitle]
+                            )
+                        }
+                        .accessibilityIdentifier("video.card.channelName")
+                    ageText
+                }
                 HStack(spacing: 4) {
                     let vc = video.formattedViewCount
                     if !vc.isEmpty { Text(vc) }
@@ -508,7 +511,7 @@ public struct VideoCardView: View {
                     if !dur.isEmpty { durationBadge(dur) }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if let label = uploadDateLabel { durationBadge(label) }
+                    if let label = thumbnailDateLabel { durationBadge(label) }
                 }
                 .overlay(alignment: .topTrailing) {
                     if WatchLaterMembershipStore.shared.contains(video.id) { watchLaterSavedBadge }
@@ -518,18 +521,21 @@ public struct VideoCardView: View {
                     .font(.subheadline)
                     .lineLimit(2)
                     .accessibilityIdentifier("video.card.title")
-                Text(video.channelTitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .onTapGesture {
-                        guard let channelId = video.channelId, !channelId.isEmpty else { return }
-                        NotificationCenter.default.post(
-                            name: .openChannel,
-                            object: nil,
-                            userInfo: ["channelId": channelId, "channelTitle": video.channelTitle]
-                        )
-                    }
-                    .accessibilityIdentifier("video.card.channelName")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(video.channelTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .onTapGesture {
+                            guard let channelId = video.channelId, !channelId.isEmpty else { return }
+                            NotificationCenter.default.post(
+                                name: .openChannel,
+                                object: nil,
+                                userInfo: ["channelId": channelId, "channelTitle": video.channelTitle]
+                            )
+                        }
+                        .accessibilityIdentifier("video.card.channelName")
+                    ageText
+                }
                 let vc = video.formattedViewCount
                 if !vc.isEmpty {
                     Text(vc)
@@ -654,6 +660,35 @@ public struct VideoCardView: View {
             .foregroundStyle(.white)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .padding(4)
+    }
+
+    /// tvOS shows the video's age beside the channel name (`ageText`), so the thumbnail badge
+    /// only marks scheduled streams there. Other platforms keep upstream's date badge.
+    private var thumbnailDateLabel: String? {
+        #if os(tvOS)
+        video.isUpcoming ? uploadDateLabel : nil
+        #else
+        uploadDateLabel
+        #endif
+    }
+
+    /// Age at the trailing end of the channel row on tvOS ("5h", "3d", "2mo", "1y").
+    /// Empty on other platforms, and for live or scheduled videos.
+    @ViewBuilder
+    private var ageText: some View {
+        #if os(tvOS)
+        if !video.isLive, !video.isUpcoming, let publishedAt = video.publishedAt,
+            let age = VideoAge.label(publishedAt: publishedAt)
+        {
+            Spacer(minLength: 0)
+            Text(age)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityIdentifier("video.card.age")
+        }
+        #endif
     }
 
     private var uploadDateLabel: String? {

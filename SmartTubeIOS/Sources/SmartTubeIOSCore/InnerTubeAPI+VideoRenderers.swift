@@ -807,18 +807,21 @@ extension InnerTubeAPI {
             "tileRenderer id=\(videoId, privacy: .public) tileStyle=\(tile["style"] as? String ?? "nil", privacy: .public) reelEp=\(reelWatchEndpoint != nil, privacy: .public) overlayStyle=\(overlayStyle, privacy: .public) dur=\(durationStr, privacy: .public) vertThumb=\(isVerticalThumbnail, privacy: .public) ustreamerShorts=\(isUstreamerShorts, privacy: .public) → isShort=\(isShort, privacy: .public)"
         )
 
-        // publishedAt: best-effort from tileMetadata lines (second line may contain "2 years ago")
+        // publishedAt: best-effort from tileMetadata lines. Older responses put "2 years ago" on
+        // a second line; current ones put it on the first line after the channel name, as an
+        // abbreviated "1d ago" whose accessibility label carries the full "1 day ago".
         var publishedTimeText: String? = nil
         var isUpcoming: Bool = false
         let publishedAt: Date? = {
-            guard let lines = tileMetadata?["lines"] as? [[String: Any]], lines.count > 1 else { return nil }
-            for line in lines.dropFirst() {
+            guard let lines = tileMetadata?["lines"] as? [[String: Any]] else { return nil }
+            for (lineIndex, line) in lines.enumerated() {
                 guard let items = (line["lineRenderer"] as? [String: Any])?["items"] as? [[String: Any]] else {
                     continue
                 }
-                for item in items {
+                // The first item of the first line is the channel name; never read a date from it.
+                for item in items.dropFirst(lineIndex == 0 ? 1 : 0) {
                     guard let text = (item["lineItemRenderer"] as? [String: Any])?["text"] as? [String: Any],
-                        let str = extractText(text)
+                        let str = accessibilityLabel(text) ?? extractText(text)
                     else { continue }
                     if let date = parseRelativeDate(str) {
                         publishedTimeText = str
