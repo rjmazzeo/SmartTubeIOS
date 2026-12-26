@@ -1,6 +1,20 @@
 # tvOS playback: drop the dead primary path, then play as the signed-in account
 
-Date: 2026-12-26 · Status: Phase A done. B0 spike done: B and C ruled out (TV client is SABR-only, cookie exchange refused). Next: decide on D (SABR), see "Where this leaves us"
+Date: 2026-12-26 · Status: **parked** — Phase A done; B and C ruled out; D (SABR) not pursued. Watching upstream.
+
+## Decision (2026-12-26): park it
+
+The only reason for authenticated playback was YouTube Premium. Anonymous visionOS playback
+already covers what matters: the app plays no ads, and watch progress is reported with the
+account's tracking URLs. What's lost is "1080p Premium" (higher bitrate) and anything that needs
+the account (age-restricted, members-only, account-private videos). A SABR client (D) would take
+weeks, so it's not worth it now.
+
+**Watch upstream** (`origin`, milika/SmartTubeIOS) for a fix or a different approach:
+`git fetch origin && git log --oneline master..origin/master -- SmartTubeIOS/Sources/SmartTubeIOSCore/InnerTubeAPI+Player.swift SmartTubeIOS/Sources/SmartTubeIOSCore/InnerTubeAPI+Networking.swift SmartTubeIOS/Sources/SmartTubeIOS/ViewModels/`.
+Look for SABR/UMP support, a new client that returns authenticated HLS, or a working cookie
+exchange. Also worth checking yt-dlp's TV client notes and SmartTube Android's
+MediaServiceCore. Re-run B0 (the logging is described below) if any of them changes.
 
 ## Why
 
