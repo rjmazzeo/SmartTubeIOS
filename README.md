@@ -1,139 +1,89 @@
-# SmartTube
+# SmartTube for Apple TV (fork)
 
-A native Swift/SwiftUI YouTube client for **iPhone**, **iPad**, **macOS**, and **Apple TV**.  
-Zero ads. SponsorBlock auto-skip. DeArrow community titles. Google sign-in. Up to 8K.
+A personal fork of [milika/SmartTubeIOS](https://github.com/milika/SmartTubeIOS), the native
+Swift/SwiftUI YouTube client, cut down to **Apple TV only** and tuned for a family living room.
+Zero ads, SponsorBlock auto-skip, DeArrow titles, Google sign-in.
 
-[![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black?logo=apple)](https://apps.apple.com/us/app/smart-tube-bdp/id6761388918) [![tvOS 17+](https://img.shields.io/badge/tvOS-17%2B-black?logo=apple)](https://apps.apple.com/us/app/smart-tube-bdp/id6761388918) [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)](https://apps.apple.com/us/app/smart-tube-bdp/id6761388918) [![Swift 6.0](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)](https://swift.org) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/milikadelic)
-
-[![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/us/app/smart-tube-bdp/id6761388918)
+For the iPhone, iPad and Mac app, see [upstream](https://github.com/milika/SmartTubeIOS) and its
+[App Store listing](https://apps.apple.com/us/app/smart-tube-bdp/id6761388918). This fork isn't
+published to the App Store or TestFlight.
 
 Inspired by the original [SmartTube Android app](https://github.com/yuliskov/SmartTube).
 
 ---
 
-## Screenshots
+## What this fork adds
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/home.png" width="160"/></td>
-    <td><img src="docs/screenshots/subscriptions.png" width="160"/></td>
-    <td><img src="docs/screenshots/player.png" width="160"/></td>
-    <td><img src="docs/screenshots/player-menu.png" width="160"/></td>
-    <td><img src="docs/screenshots/settings.png" width="160"/></td>
-  </tr>
-</table>
+- **Several Google accounts on one TV.** Each account is a profile with its own settings,
+  history, subscriptions and queue, plus a "Who's watching?" picker at launch. Switch accounts
+  from the avatar at the end of the top bar.
+- **Family Link child accounts.** YouTube approves each video for the child's account before
+  it plays, and anything YouTube doesn't approve is blocked (fails closed).
+- **A cleaner Home feed.** YouTube's home shelves appear as labeled rows. It hides "YouTube
+  featured" videos and shelves, hides channels on the AiSList blocklist and channels you
+  blocked, and refreshes feeds after a configurable age (Apple TV apps stay open for days).
+- **Siri Remote navigation.** The focused row pins to the top and enlarges, each row remembers
+  its focused card, and focus stays put after Open Channel.
+- **Player.** Resumes from YouTube's watch position (synced from other devices), has a captions
+  button in the bottom row, and keeps the screensaver off while a video plays.
 
----
+## Features from upstream (tvOS)
 
-## Features
-
-### Playback
-- Adaptive HLS and DASH streaming — up to 8K via AVPlayer; manual quality picker (144p → 4K)
-- DASH adaptive quality switching via `AVMutableComposition` — no black frames, audio preserved on every switch
-- Audio-only playback mode
-- Landscape playback with one-tap orientation lock (iPhone)
-- Picture-in-Picture (iOS)
-- Mini-player with background audio
-- Adjustable playback speed, seek interval, and sleep timer
-- Previous / next video navigation
-- Now Playing metadata on lock screen and Dynamic Island
-
-### Audio & Captions
-- Multi-track audio selection with a preferred-language setting (original, English, dubbed, and more)
-- Caption / subtitle track selection — language choice remembered across videos
-
-### Content & Feeds
-- Home, Subscriptions, Shorts, History, Search, Playlists, Library
-- Local subscriptions — follow channels without a Google account
-- RSS channel feeds with background refresh and deduplication
-- iCloud sync for subscriptions, watch state, queue, and RSS feeds
-- Video publish date shown in search results and feed cards
-
-### Ad & Sponsor Blocking
-- Zero ads, no tracking
-- SponsorBlock — auto-skip with per-category controls and skip-button toast
-- DeArrow community titles and thumbnails
-
-### Integrations
-- Google OAuth sign-in (YouTube TV device-code flow)
-- Safari Web Extension — auto-redirects YouTube, Shorts, and Music links to SmartTube
-- Share Extension — share YouTube links from any app directly into SmartTube
-- Video downloads with live-activity progress; Downloads screen in Library
-- WatchTime reporting and Like / Dislike support
-- VPN / IP-block detection with a clear, non-retrying error banner
-- Comments, Stats for Nerds
-
-### Platforms
-- **iPhone & iPad** — iOS 17+
-- **macOS** — Mac Catalyst, macOS 14+ (Sonoma)
-- **Apple TV** — tvOS 17+, full Siri Remote / d-pad navigation
+- Adaptive HLS/DASH playback through AVPlayer with a manual quality picker
+- Multi-track audio and caption selection with remembered languages
+- Home, Subscriptions, Shorts, History, Search, Playlists, Library, channel pages
+- Local subscriptions and RSS channel feeds without a Google account; iCloud sync
+- SponsorBlock with per-category controls; DeArrow community titles and thumbnails
+- Google sign-in with the YouTube TV device-code flow (QR code + yt.be/activate)
+- Watch-time reporting, like/dislike, comments, Stats for Nerds, sleep timer
 
 ---
 
-## Project Structure
+## Project structure
 
 ```
-SmartTubeIOS/          Swift Package — core library (models, InnerTube API, SponsorBlock, views)
-SmartTubeApp/          Xcode project — app targets (iOS/iPadOS/macOS + Apple TV)
-SmartTube.xcworkspace/ Xcode workspace (references both above)
+SmartTubeIOS/          Swift package: SmartTubeIOSCore (models, InnerTube API, stores)
+                       and SmartTubeIOS (views, view models, services)
+SmartTubeApp/          Xcode project: the tvOS app "Smart Tube" and its UI tests
+SmartTube.xcworkspace/ Workspace that opens both
+docs/                  Architecture, decisions, how-tos (start at docs/README.md)
 ```
 
----
+The package still contains upstream's iOS/macOS code so upstream changes merge cleanly; only
+the tvOS app is built here.
 
 ## Requirements
 
-| Platform | Minimum |
+| Item | Minimum |
 |---|---|
-| iOS / iPadOS | 17.0 |
-| macOS | 14.0 (Sonoma) |
 | tvOS | 17.0 |
-| Xcode | 16.0 |
+| Xcode | 26 |
 | Swift | 6.0 |
+| Tools | [`just`](https://github.com/casey/just), SwiftLint (`brew install just swiftlint`) |
 
----
-
-## Getting Started
+## Getting started
 
 ```bash
-git clone https://github.com/milika/SmartTubeIOS
+git clone https://github.com/rjmazzeo/SmartTubeIOS
 cd SmartTubeIOS
+just build        # tvOS simulator build, no signing needed
 open SmartTube.xcworkspace
 ```
 
-### Signing
+To run on a real Apple TV, choose your own team for the `Smart Tube` target in Xcode
+(Signing & Capabilities) and a bundle ID you own, then run the `Smart Tube` scheme on the
+device. See [docs/how-to/release.md](docs/how-to/release.md).
 
-The project requires an Apple Developer Team ID and a Firebase `GoogleService-Info.plist` to build.  
-Copy `SmartTubeApp/Config/Secrets.xcconfig.example` to `SmartTubeApp/Config/Secrets.xcconfig` and fill in your Team ID:
+Firebase Crashlytics is optional. Without a `GoogleService-Info.plist` (gitignored; template at
+`SmartTubeApp/SmartTubeApp/GoogleService-Info.plist.example`) the app runs with crash reporting
+turned off.
 
-```
-DEVELOPMENT_TEAM = YOUR_TEAM_ID
-SMARTTUBE_TV_TEAM = YOUR_TEAM_ID
-```
+## Development
 
-Add your own `GoogleService-Info.plist` to both `SmartTubeApp/SmartTubeApp/` (iOS) and `SmartTubeApp/Smart Tube/` (tvOS) (create a free Firebase project at [console.firebase.google.com](https://console.firebase.google.com) — only Analytics and Crashlytics are used).  
-All of these files are gitignored (via glob rules matching any `GoogleService-Info.plist` or `Secrets.xcconfig`) and will never be committed; `setup.sh` installs them for you if you have access to the private config repo.
-
----
-
-## Contributing
-
-Pull requests are welcome. See [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) for the checklist.  
-Please ensure `Secrets.xcconfig` and `GoogleService-Info.plist` are **never** included in a PR.
-
----
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for a full version history.
-
----
-
-## Support
-
-If SmartTube is useful to you and you'd like to support its development, there's a [Ko-fi](https://ko-fi.com/milikadelic).
-
----
+`just` lists every recipe. `just ci` runs the local pre-commit checks (secrets, doc links,
+format, lint, unit tests). Contributor and agent rules are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). Original work © the upstream SmartTube iOS authors; if you find it useful,
+consider supporting upstream via [Ko-fi](https://ko-fi.com/milikadelic).

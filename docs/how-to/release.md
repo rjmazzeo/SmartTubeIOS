@@ -1,24 +1,38 @@
-> status: current (2026-09-11), partial — see "Not yet documented" below
+> status: current (2026-12-25)
 
-# How to cut a release
+# How to install a build on the Apple TV
 
-**When to use:** bumping the version and preparing a changelog entry before shipping a build.
+**When to use:** putting a new build on the living-room Apple TV. This fork has no TestFlight,
+App Store or hosted CI/CD; builds go straight from Xcode to the device.
 
-## What's actually automated today
+## Steps
 
-1. Bump the version in `SmartTubeApp/Config/Base.xcconfig` — `MARKETING_VERSION` (user-facing,
-   e.g. `5.1`) and `CURRENT_PROJECT_VERSION` (build number, monotonic integer). These are single
-   source of truth once WS1-T1.4's pbxproj wiring lands (see `docs/adr/0001-maintainability-baseline.md`
-   for status); until then also check `project.pbxproj` doesn't have a stale hardcoded value.
-2. `just changelog` regenerates the `Unreleased` section of `CHANGELOG.md` from Conventional
-   Commits since the last tag (`cliff.toml`, WS1-T1.7). Review and edit before committing — it's a
-   draft, not a final copy-paste.
-3. `just ci` — must pass before tagging.
+1. `just ci` passes, and the change is committed and pushed to `fork` `master`.
+2. If the build should be distinguishable on the device, bump `CURRENT_PROJECT_VERSION` (and
+   `MARKETING_VERSION` if you like) in Xcode's project build settings (5.9 build 2 as of
+   2026-12-25). The project doesn't reference the `SmartTubeApp/Config/*.xcconfig` files, so
+   their version values have no effect.
+3. In Xcode, select the `Smart Tube` scheme and the Apple TV as run destination (it must be
+   paired: Apple TV › Settings › Remotes and Devices › Remote App and Devices, then Xcode ›
+   Devices and Simulators). Choose the Release configuration under Product › Scheme › Edit
+   Scheme › Run if you want an optimized build; Debug is fine for checking a change.
+4. Product › Run. The app keeps running after Xcode disconnects.
 
-## Not yet documented
+Signing uses automatic signing with the team and bundle ID set on the `Smart Tube` target
+(`com.rjmazzeo.smarttube.tv`). Someone building their own copy changes both in Xcode.
+Development-signed builds expire after a while (7 days with a free account, a year with a paid
+one); re-run from Xcode when the app stops launching.
 
-Signing, archiving (`xcodebuild archive`), and TestFlight/App Store Connect upload steps are
-currently done by hand and have no written runbook anywhere in either repo (checked: no
-`archive`/`TestFlight`/`App Store Connect` process doc exists). Whoever runs a release should
-write down the actual steps here the next time they do one, rather than this doc guessing at a
-generic Apple process that might not match how this project actually ships.
+## Data on the device
+
+- Sign-ins can't be copied from the simulator. Tokens live in the Keychain, so sign in on the
+  TV itself.
+- Settings can be copied: each account's prefs are `Library/Preferences/smarttube.profile.<gaia>.plist`
+  in the app container, readable and writable with
+  `xcrun devicectl device copy from|to --domain-type appDataContainer`. The device ID is in
+  CLAUDE.local.md.
+
+## Changelog
+
+`CHANGELOG.md` is upstream's release history. `just changelog` drafts an Unreleased section from
+Conventional Commits (`cliff.toml`) if you want one; nothing requires it.

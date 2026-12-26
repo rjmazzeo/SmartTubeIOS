@@ -1,4 +1,4 @@
-> status: current (2026-09-11)
+> status: current (2026-12-25)
 
 # How to capture device/app logs
 
@@ -14,9 +14,9 @@ logged, not just whether an assertion passed.
 ```bash
 RESULT=/tmp/smarttube-test-$(date +%s).xcresult
 xcodebuild test \
-  -workspace SmartTube.xcworkspace -scheme SmartTube \
-  -destination "id=<SIMULATOR_UDID>" \  # see docs/how-to/run-tests.md#target-simulator
-  -only-testing:SmartTubeUITests/<SuiteClass>/<testMethod> \
+  -workspace SmartTube.xcworkspace -scheme "Smart Tube" \
+  -destination "platform=tvOS Simulator,name=Apple TV 4K (4th generation)" \
+  -only-testing:SmartTubeTVUITests/<SuiteClass>/<testMethod> \
   -resultBundlePath "$RESULT" 2>&1 | tee /tmp/smarttube-test-xcodebuild.log
 
 LOG_DIR=/tmp/smarttube-diag-$(date +%s)
@@ -28,14 +28,17 @@ wc -l "$APP_LOG"
 **Do NOT use `log stream`** for this — it's unreliable (the simulator can be shut down before the
 stream starts, timing races cause truncation). `-resultBundlePath` is atomic and reliable.
 
-Full grep patterns for quality-switch events, network/playback events, and skip classification:
-`.github/skills/ui-tests-with-logs/SKILL.md` (private repo).
+`just test-ui` already writes a result bundle to `~/DevTemp/smarttube/logs/smarttube-tv-ui.xcresult`.
 
 ## From a physical device (live, manual reproduction)
 
 For an **intermittent bug that scripted UI taps can't reproduce** after several attempts, live
-manual reproduction with terminal log streaming is faster than more scripted attempts or fighting
-Console.app's GUI (its process/message filter dropdown is unreliable to drive via clicks).
+manual reproduction with log streaming is faster than more scripted attempts.
+
+On the Apple TV, the simplest route is Console.app: pick the Apple TV (it must be paired with
+Xcode) in the sidebar, start streaming, and filter on subsystem `com.rjmazzeo.smarttube.tv` (the bundle ID; see `AppSubsystem.swift`). The
+`idevicesyslog` recipe below was written for an iPhone over a cable and hasn't been checked
+against an Apple TV paired over the network.
 
 ```bash
 brew install libimobiledevice
@@ -47,12 +50,8 @@ pkill -f idevicesyslog
 grep <relevant-tag> /tmp/capture.log
 ```
 
-A cabled connection is more stable than wireless for repeated `xcodebuild test` runs against a
-physical device.
-
 ## `AGENT-POST-RUN-CHECK` marker
 
 Tests that require log inspection after every run carry a structured comment block at the top of
-their file (`// AGENT-POST-RUN-CHECK: ui-tests-with-logs`). When running such a test, always
-extract the device log and classify every skip before considering the task done — see
-`.github/skills/ui-tests-with-logs/SKILL.md` (private repo) for the marker standard.
+their file (`// AGENT-POST-RUN-CHECK: ui-tests-with-logs`). When running such a test, extract the
+app log as above and explain every skip before calling the task done.

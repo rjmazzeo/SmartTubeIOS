@@ -1,51 +1,75 @@
 # Docs index
 
-One line per doc. `Status` is `current` (trust it) or `archived` (history only, don't follow it).
-This table is the source of truth for what exists — if a doc isn't listed here, treat it as
-undiscoverable until it is. Keep this under 100 lines; anything that doesn't fit gets archived.
+One line per doc. This fork ships only the tvOS app (see [../AGENTS.md](../AGENTS.md)); many
+older docs came from upstream and describe its iOS app. `Status` tells you how far to trust each:
+
+- **current**: describes this fork as it is; keep it up to date in the same commit as the change.
+- **reference**: background research; facts about YouTube may have drifted.
+- **upstream**: about upstream's iOS/macOS app or process. History only; don't follow it for tvOS work.
+- **unverified**: carried over from upstream's notes and never re-checked.
+
+If a doc isn't listed here, treat it as undiscoverable until it is.
+
+## Start here
 
 | Doc | What it is | Status | Last verified |
 |---|---|---|---|
-| [../AGENTS.md](../AGENTS.md) | Agent entry point: commands, rules, gotchas | current | 2026-09-10 |
-| [../CLAUDE.md](../CLAUDE.md) | Claude Code specifics, imports AGENTS.md | current | 2026-09-10 |
-| [../CONTEXT.md](../CONTEXT.md) | Domain glossary + architecture vocabulary | current | 2026-09-11 |
-| [architecture.md](architecture.md) | C4 container diagram, module map, playback pipeline, deep links | current | 2026-09-10 |
-| [design/tos-player.md](design/tos-player.md) | TOS player (macOS) development worklog | current | 2026-06 |
-| [design/tos-player-ios-plan.md](design/tos-player-ios-plan.md) | TOS player iOS port plan | current | 2026-06 |
-| [adr/README.md](adr/README.md) | Architecture Decision Records index (0001-0009) | current | 2026-09-10 |
-| [explanation/swift-style.md](explanation/swift-style.md) | Swift style guide (moved from private repo) | current | 2026-09-11 |
-| [explanation/solid.md](explanation/solid.md) | SOLID principles reference (moved from private repo) | current | 2026-09-11 |
-| [explanation/home-feed-architecture.md](explanation/home-feed-architecture.md) | Home feed / Shorts detection notes | unverified | 2026-09-11 |
-| [explanation/hls-n-descrambler.md](explanation/hls-n-descrambler.md) | HLS n-parameter descrambling notes | unverified | 2026-09-11 |
-| [explanation/dash-quality-switch-tests.md](explanation/dash-quality-switch-tests.md) | DASH quality-switch test notes | unverified | 2026-09-11 |
-| [explanation/no-botguard.md](explanation/no-botguard.md) | Notes on avoiding BotGuard | unverified | 2026-09-11 |
-| [explanation/reviewer-notes.md](explanation/reviewer-notes.md) | Code reviewer notes | unverified | 2026-09-11 |
-| [explanation/changelog-unreleased.md](explanation/changelog-unreleased.md) | Unreleased-changes draft notes | unverified | 2026-09-11 |
-| [explanation/task-89-short-detection-issue.md](explanation/task-89-short-detection-issue.md) | Shorts-detection issue investigation | unverified | 2026-09-11 |
+| [../AGENTS.md](../AGENTS.md) | Agent entry point: fork scope, commands, rules, gotchas | current | 2026-12-25 |
+| [../CLAUDE.md](../CLAUDE.md) | Claude Code specifics, imports AGENTS.md | current | 2026-12-25 |
+| [../README.md](../README.md) | What the fork is and how to build it | current | 2026-12-25 |
+| [../CONTEXT.md](../CONTEXT.md) | Domain glossary + architecture vocabulary | current | 2026-12-25 |
+| [architecture.md](architecture.md) | Containers, module map, tvOS playback, accounts and profiles | current | 2026-12-25 |
 | [known-issues.md](known-issues.md) | Bugs we've seen and think we can fix | current | 2026-12-25 |
-| [how-to/localization.md](how-to/localization.md) | Localization how-to | current | 2026-09-11 |
-| [how-to/run-tests.md](how-to/run-tests.md) | How to run tests, target simulator, one-time setup | current | 2026-09-11 |
-| [how-to/device-logs.md](how-to/device-logs.md) | How to capture device/app logs (simulator + physical device) | current | 2026-09-11 |
-| [how-to/release.md](how-to/release.md) | How to cut a release | partial | 2026-09-11 |
-| [how-to/test-multiple-accounts.md](how-to/test-multiple-accounts.md) | How to test multiple accounts, the tvOS picker and the migration | current | 2026-12-23 |
-| [research/playing-methods.md](research/playing-methods.md) | All known video-ID→AVPlayer paths | research reference | 2026-09-11 |
-| [research/BotGuard.md](research/BotGuard.md) | BotGuard/PoToken state and migration notes | research reference | 2026-09-11 |
-| [research/yt-dlp.md](research/yt-dlp.md) | yt-dlp knowledge reference | research reference | 2026-09-11 |
-| [research/freetube-analysis.md](research/freetube-analysis.md) | FreeTube reference analysis | research reference | 2026-09-11 |
-| [research/android-repos.md](research/android-repos.md) | Original Android repo references | research reference | 2026-09-11 |
-| [research/AetherEngine.md](research/AetherEngine.md) | AetherEngine proposal — considered, not adopted | research reference | 2026-09-11 |
-| `docs/modernization/README.md` (private repo, not linkable from here) | Architecture audit + modernization plan | current | 2026-09-10 — still in the private repo, deliberately deferred (see WS2-T2.6 Outcome) |
 
-## Not yet written
+## How-to
 
-These are named in the modernization plan but don't exist yet — don't link to them until their task lands:
-`docs/how-to/add-a-stream-source.md` (WS4-T4.7).
+| Doc | What it is | Status | Last verified |
+|---|---|---|---|
+| [how-to/run-tests.md](how-to/run-tests.md) | Running unit and tvOS UI tests, simulator setup | current | 2026-12-25 |
+| [how-to/device-logs.md](how-to/device-logs.md) | Capturing app logs from test runs and the Apple TV | current | 2026-12-25 |
+| [how-to/release.md](how-to/release.md) | Installing a build on the Apple TV | current | 2026-12-25 |
+| [how-to/test-multiple-accounts.md](how-to/test-multiple-accounts.md) | Testing accounts, the "Who's watching?" picker, child accounts, the migration | current | 2026-12-25 |
+| [how-to/localization.md](how-to/localization.md) | String catalog and translation workflow | current | 2026-09-11 |
 
-## Deliberately not moved from the private repo (WS2-T2.6)
+## Decisions and plans
 
-`docs/modernization/**` (this session's own live execution record — moving it mid-task was too
-risky), `docs/RULES.md`, `docs/project.md`, `docs/running-tests.md`, `docs/tasks-log.md`,
-`docs/planning.md`, `.github/skills/*` (skill-invocation path risk, and `run-tasks` is now
-private-repo-`tasks/`-specific), and ~20 undifferentiated docs (benchmark worklogs, per-feature
-plans) that need individual triage, not a bulk mechanical move. See
-`docs/modernization/workstreams/WS2-docs-and-tasks.md` T2.6 Outcome for the full list and reasoning.
+| Doc | What it is | Status | Last verified |
+|---|---|---|---|
+| [adr/README.md](adr/README.md) | Architecture Decision Records 0001–0010 | current | 2026-12-25 |
+| [superpowers/plans/2026-12-23-multi-account-profiles.md](superpowers/plans/2026-12-23-multi-account-profiles.md) | Multi-account profiles plan, with per-phase status | current | 2026-12-23 |
+| [superpowers/specs/2026-06-11-tos-player-shorts-design.md](superpowers/specs/2026-06-11-tos-player-shorts-design.md) | TOS player for Shorts (iOS) design | upstream | 2026-06 |
+| [design/tos-player.md](design/tos-player.md) | TOS player (macOS) worklog | upstream | 2026-06 |
+| [design/tos-player-ios-plan.md](design/tos-player-ios-plan.md) | TOS player iOS port plan | upstream | 2026-06 |
+
+## Explanation
+
+| Doc | What it is | Status | Last verified |
+|---|---|---|---|
+| [explanation/swift-style.md](explanation/swift-style.md) | Swift style guide | current | 2026-09-11 |
+| [explanation/solid.md](explanation/solid.md) | SOLID principles reference | current | 2026-09-11 |
+| [explanation/home-feed-architecture.md](explanation/home-feed-architecture.md) | Home feed / Shorts detection notes (predates the shelf rows) | unverified | 2026-09-11 |
+| [explanation/hls-n-descrambler.md](explanation/hls-n-descrambler.md) | HLS n-parameter descrambling | unverified | 2026-09-11 |
+| [explanation/dash-quality-switch-tests.md](explanation/dash-quality-switch-tests.md) | DASH quality-switch test notes | unverified | 2026-09-11 |
+| [explanation/no-botguard.md](explanation/no-botguard.md) | Avoiding BotGuard | unverified | 2026-09-11 |
+| [explanation/reviewer-notes.md](explanation/reviewer-notes.md) | Upstream code-review notes | unverified | 2026-09-11 |
+| [explanation/task-89-short-detection-issue.md](explanation/task-89-short-detection-issue.md) | Upstream Shorts-detection investigation | upstream | 2026-09-11 |
+| [explanation/changelog-unreleased.md](explanation/changelog-unreleased.md) | Upstream 2.6 release-notes draft | upstream | 2026-09-11 |
+
+## Research
+
+| Doc | What it is | Status | Last verified |
+|---|---|---|---|
+| [research/playing-methods.md](research/playing-methods.md) | Every known video-ID → AVPlayer path | reference | 2026-09-11 |
+| [research/BotGuard.md](research/BotGuard.md) | BotGuard/PoToken state | reference | 2026-09-11 |
+| [research/yt-dlp.md](research/yt-dlp.md) | yt-dlp knowledge | reference | 2026-09-11 |
+| [research/freetube-analysis.md](research/freetube-analysis.md) | FreeTube analysis | reference | 2026-09-11 |
+| [research/android-repos.md](research/android-repos.md) | Original Android repo references | reference | 2026-09-11 |
+| [research/AetherEngine.md](research/AetherEngine.md) | AetherEngine proposal — considered, not adopted | reference | 2026-09-11 |
+| [archive/2026-05-aether-engine-proposal/AetherEngine.md](archive/2026-05-aether-engine-proposal/AetherEngine.md) | Original AetherEngine integration plan | upstream | 2026-05 |
+
+## Not in this repo
+
+Upstream docs often cite `docs/modernization/` (the WS1–WS8 "workstream" program),
+`tasks/` and `.github/skills/`. Those live in upstream's private repo, and this fork has
+none of them. Treat `WS…`/`T…` and `#NNN` task references in older docs and code comments as
+upstream history.

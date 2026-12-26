@@ -1,79 +1,86 @@
 # Architecture overview
 
-> How to update this doc: regenerate the module table's line counts with `just metrics`;
-> update the target list whenever WS8 changes `Package.swift` targets. This doc describes
-> the system as it is, not the target state — see `docs/modernization/PLAN.md` for that.
+> This fork ships only the tvOS app. The package still contains upstream's iOS/macOS code;
+> this doc describes what runs on Apple TV and mentions the rest only where it shares code.
+> Describe the system as it is, and update this doc in the same commit as the change.
 
 ## Containers
 
 ```mermaid
 graph TD
-    subgraph Apps["App targets (SmartTubeApp/)"]
-        iOS["iOS + Catalyst app<br/>(iPhone/iPad/Mac)"]
-        TV["tvOS app"]
-        Share["Share Extension"]
-        Safari["Safari Web Extension"]
-        Widget["Download Widget"]
+    subgraph Apps["SmartTubeApp/ (Xcode project)"]
+        TV["tvOS app 'Smart Tube'<br/>Smart Tube/Smart_TubeApp.swift"]
+        UITests["SmartTubeTVUITests<br/>UITests/"]
     end
-    subgraph Pkg["SmartTubeIOS/ (Swift Package)"]
-        UI["SmartTubeIOS<br/>Views, ViewModels, Services"]
-        Core["SmartTubeIOSCore<br/>Models, InnerTube API, Stores, Decision engines"]
+    subgraph Pkg["SmartTubeIOS/ (Swift package)"]
+        UI["SmartTubeIOS<br/>Views, view models, services"]
+        Core["SmartTubeIOSCore<br/>Models, InnerTube API, stores, feed view models"]
     end
     subgraph Ext["External systems"]
         InnerTube["InnerTube endpoints<br/>(youtubei.googleapis.com, www.youtube.com)"]
         SponsorBlock["SponsorBlock / DeArrow APIs"]
-        Firebase["Firebase (Crashlytics, Analytics)"]
-        iCloudKVS["iCloud Key-Value Store"]
-        WebPlayer["WKWebView-hosted YouTube pages<br/>(TOS player, BotGuard, N-descrambling)"]
+        Blocklist["AiSList channel blocklist"]
+        Firebase["Firebase Crashlytics (optional)"]
+        iCloudKVS["iCloud key-value store"]
+        WebKit["WKWebView-hosted YouTube pages<br/>(BotGuard, n-descrambling, HLS extraction)"]
     end
 
-    iOS --> UI
     TV --> UI
-    Share --> Core
-    Safari -.->|"re-implements YouTubeLinkHandler.videoID in JS"| Core
-    Widget --> Core
+    UITests -.->|launch arguments| TV
     UI --> Core
     Core --> InnerTube
     Core --> SponsorBlock
+    Core --> Blocklist
     UI --> Firebase
     Core --> iCloudKVS
-    UI --> WebPlayer
-    WebPlayer --> InnerTube
+    UI --> WebKit
+    WebKit --> InnerTube
 ```
 
-Dependency direction: `SmartTubeIOSCore` must never import `SmartTubeIOS`, SwiftUI, UIKit, AVFoundation, or WebKit (declared in `Package.swift`, **not currently enforced** — see `docs/modernization/AUDIT.md` §2.1). App targets depend on the package; the package never depends on an app target.
+Dependency direction: `SmartTubeIOSCore` must never import `SmartTubeIOS`, SwiftUI, UIKit,
+AVFoundation or WebKit (declared in `Package.swift`, not enforced by the compiler). The app
+depends on the package; the package never depends on the app.
 
 ## Modules
 
-| Module / area | Directory | Owner workstream | Notes |
-|---|---|---|---|
-| `SmartTubeIOSCore` | `SmartTubeIOS/Sources/SmartTubeIOSCore/` | WS6 (core hardening), WS3 (tests) | Should be Foundation-only; currently imports SwiftUI/AVFoundation/JavaScriptCore/ActivityKit/Network too |
-| `SmartTubeIOS` (views/view models/services) | `SmartTubeIOS/Sources/SmartTubeIOS/` | WS7 (UI/composition), WS4/WS5 (player) | |
-| Playback (`PlaybackViewModel` + AVPlayer path) | `SmartTubeIOS/Sources/SmartTubeIOS/ViewModels/PlaybackViewModel*.swift` | WS4 (seams/pipeline), WS5 (session) | The critical path — see below |
-| TOS player (WKWebView embed) | `SmartTubeIOS/Sources/SmartTubeIOS/Views/Player/TOSPlayer*.swift` | WS5 | Default player on iOS (ADR pending, WS2-T2.3) |
-| Shorts embed player | `SmartTubeIOS/Sources/SmartTubeIOS/Views/Player/ShortsEmbed*.swift` | WS5 | |
-| Stream resolution (JS extractors, descramblers) | `SmartTubeIOS/Sources/SmartTubeIOS/Services/YouTube*.swift`, `BotGuardWebViewRunner.swift` | WS4 | New `StreamResolver` target planned (WS8) |
-| App targets, composition roots | `SmartTubeApp/Sources/`, `SmartTubeApp/Smart Tube/` | WS7, WS1 | |
-| Tests | `SmartTubeIOS/Tests/`, `SmartTubeApp/UITests/` | WS3 | |
-| Tooling / CI | repo root, `.github/`, `scripts/`, `justfile` | WS1 | |
-| Docs / tasks | `docs/**`, `tasks/**` | WS2 | |
-
-Full file-ownership-during-parallel-work table: `docs/modernization/PLAN.md` §4 (private repo, pending WS2-T2.6).
+| Module / area | Directory | Notes |
+|---|---|---|
+| `SmartTubeIOSCore` | `SmartTubeIOS/Sources/SmartTubeIOSCore/` | InnerTube API (`InnerTubeAPI+*.swift`), models, stores, `BrowseViewModel`/`HomeViewModel`, profiles (`AccountRegistry`, `ProfileStorage`), `ChannelBlocklist`, `FeedFreshness` |
+| `SmartTubeIOS` | `SmartTubeIOS/Sources/SmartTubeIOS/` | Views, `AuthService`, `SettingsStore`, player features |
+| Root and tabs | `Views/RootView.swift` (`MainTVTabView`) | Top bar tabs, the account tab, "Who's watching?" at launch; rebuilt per account with `.id(auth.activeProfile)` |
+| Feeds | `Views/Browse/BrowseView.swift`, `Views/Home/HomeView.swift` | tvOS rows: focused row pins to top and enlarges, cards placed with a computed offset, last-focused card remembered per row |
+| Playback | `ViewModels/PlaybackViewModel*.swift`, `Views/Player/PlayerView*.swift` | The AVPlayer path — see below. `PlayerView+tvOS.swift` has the remote controls |
+| Shorts | `Views/Player/ShortsPlayerView*.swift`, `ShortsEmbed*.swift` | |
+| Stream resolution | `Services/YouTube*.swift`, `BotGuardWebViewRunner.swift`, `YTHLSProxyLoader.swift` | |
+| Upstream-only | `TOSPlayer*`, `PlayerRouter.swift`, `Intents/`, `Widgets/`, `OrientationManager.swift` | iOS/macOS code kept for merges; not built into the tvOS app's behaviour |
+| App target | `SmartTubeApp/Smart Tube/`, `SmartTubeApp/SmartTubeTVApp/Info.plist` | Composition root: creates `SettingsStore`, `AuthService`, `InnerTubeAPI`, `BrowseViewModel` after `ProfileBootstrap` |
+| Tests | `SmartTubeIOS/Tests/`, `SmartTubeApp/UITests/` | Swift Testing on the Mac; XCUITest on the Apple TV simulator |
+| Tooling | `justfile`, `scripts/`, `.claude/` | Local only; there is no hosted CI |
 
 ## Playback
 
-The pipeline as it exists today (**legacy cascade** — pre-WS4; WS4 replaces the ordered-branch cascade with a `StreamSource`/`ResolutionPipeline` strangler fig, see `docs/modernization/workstreams/WS4-playback-seams-and-pipeline.md`):
+On tvOS every video plays through AVPlayer. (Upstream's iOS default, the TOS/IFrame player,
+ADR-0006, isn't used here.)
 
-1. A tap reaches `PlayerRouter.open` (`PlayerRouter.swift:41-48`) — the one clean routing seam in the whole subsystem.
-2. `PlayerRouter` picks one of two branches:
-   - **TOS branch** (default on iOS): `TOSPlayerViewModel` drives a WKWebView-hosted YouTube IFrame player.
-   - **AVPlayer branch**: `PlayerStateStore` → `PlayerView.onAppear` → `PlaybackViewModel.load` → `loadAsync` → a primary iOS-client HLS attempt → `exhaustiveRetry` if that fails.
-3. `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift:88-528`, ~440 lines) tries stream methods in a hand-written, ordered cascade — roughly 20 branches across 13 named stream methods (`StreamMethodProbeSupport.knownMethods`) plus 6 unnamed ones (proxy-HLS, DASH composition, muxed itag-18, yt-dlp-style, n-descrambled, embed). One race of three paths runs concurrently; the 7-InnerTube-client list is written twice in different shapes (a `TaskGroup` and a serial loop) that must be kept in sync by hand.
-4. Whichever path succeeds calls into the repeated-six-times `.readyToPlay` bookkeeping ritual (duration refresh, seek restore, load audio tracks, clear loading state, record timing) — one of the concrete duplication problems WS4 targets first.
+1. Selecting a card sets `selectedVideo` in `BrowseView`, which presents `PlayerView`
+   full screen; `PlayerView.onAppear` calls `PlaybackViewModel.load` → `loadAsync`.
+2. The resume point is resolved first: this device's saved position, else YouTube's
+   `startTimeSeconds` from the TV tile, else watched-percentage × duration.
+3. For a child profile, YouTube must approve the video for the account first
+   (`PlaybackViewModel+ChildCheck.swift`); a refusal stops playback (fails closed).
+4. A primary client attempt runs. If it fails, `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift`)
+   walks an ordered cascade of stream methods (`StreamMethodProbeSupport.knownMethods`, plus
+   proxy-HLS, DASH composition, muxed, n-descrambled and embed paths). YouTube now
+   cipher-protects iOS/TV/Android client URLs, so on tvOS `.unavailable` goes straight to the
+   cascade, whose first step is the visionOS client (still plain HLS).
+5. The cascade is frozen. New ways to get a stream are added as a `StreamSource` (ADR-0005),
+   not as another branch.
 
-Three players — AVPlayer, TOS, Shorts embed — each independently wire SponsorBlock, watch-history and Now Playing rather than sharing one interface; WS5 introduces `PlaybackSession` to unify them once WS4's seams exist.
-
-Full evidence and line numbers: `docs/modernization/AUDIT.md` §2.2.
+Side effects that must happen for every playback (such as keeping the screensaver off with
+`isIdleTimerDisabled`) hang off `isPlaying`'s `didSet`, because fallbacks, quality switches and autoplay
+don't go through the original start sites. The tvOS bottom row has a captions button, which
+picks the last-used caption language and then the device's languages; the full track list
+is under More › Captions.
 
 ## Accounts and profiles
 
@@ -105,19 +112,14 @@ local data (ADR-0010, plan: `docs/superpowers/plans/2026-12-23-multi-account-pro
 - **Adding a store:** give it `activate(_ storage: ProfileStorage)` (actor stores on
   `UserDefaultsBackedStore` get `switchStorage(to:)`), call it from `ProfileSwitcher`, add its key to
   `ProfileStorage.userDataKeys`, and add an isolation test to `StoreProfileSwitchTests`.
-- **UI:** on tvOS, the last item of the top bar is the active account (picture and name); its
+- **UI:** the last item of the tvOS top bar is the active account (picture and name); its
   `AccountsTabView` uses the launch picker's tiles (`AccountTilesRow`) to switch or add an account,
   then lists the account's channels and the sign-out actions. `ProfilePickerView` ("Who's
-  watching?") also appears at launch when 2+ accounts are saved. iOS and macOS use
-  `AccountSwitcherView` in Settings › Accounts & Channels.
+  watching?") also appears at launch when 2+ accounts are saved. (Upstream's iOS/macOS code uses
+  `AccountSwitcherView` in Settings › Accounts & Channels.)
 
 ## Deep links
 
-Four entry adapters converge on one point:
-
-- Share Extension → `YouTubeLinkHandler.videoID`
-- Siri Shortcuts
-- Safari Web Extension (re-implements `YouTubeLinkHandler.videoID` in JavaScript, kept in sync by hand with a policing test — a duplication WS6 should resolve)
-- Custom URL scheme
-
-All four set `browseViewModel.deepLinkedVideo`, which `AppEntry`/`BrowseView` observes to open the player. There is no router; navigation state (`selectedVideo`, `selectedPlaylist`, `channelDestination`, `showSignIn`) is re-declared per-view in 6-7 places (WS7-T7.x introduces `AppRouter`).
+The tvOS app has no external deep links. The Share and Safari extensions, Siri Shortcuts and
+the URL-scheme handler were part of the deleted iOS app. `BrowseViewModel.deepLinkedVideo`
+remains in shared code, and UI tests reach it with `--uitesting-deeplink-video=<id>`.

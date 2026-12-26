@@ -8,7 +8,7 @@ derived   := env_var_or_default("SMARTTUBE_DERIVED_DATA", env_var("HOME") + "/De
 # Single source of truth for the target simulator. This fork is tvOS-only.
 # Override: `just tv_sim="Apple TV 4K (4th generation) (at 1080p)" test-ui`.
 tv_sim    := env_var_or_default("SMARTTUBE_TV_SIM", "Apple TV 4K (4th generation)")
-workers   := "3"   # 16 GB Mac Mini ceiling; 5 stalls clone boot (docs/running-tests.md)
+workers   := "3"   # 16 GB Mac Mini ceiling; 5 stalls clone boot (docs/how-to/run-tests.md)
 
 default:
     @just --list
@@ -55,6 +55,7 @@ test-ui:
 test-ui-one id:
     xcodebuild test -workspace {{workspace}} -scheme "Smart Tube" -destination "platform=tvOS Simulator,name={{tv_sim}}" -derivedDataPath {{derived}} -only-testing:{{id}} 2>&1 | grep -E "Test Case|TEST SUCCEEDED|TEST FAILED|error:" | tail -20
 
+# local pre-commit gate (there is no hosted CI)
 ci: secrets-check doc-links format-check lint test-unit
     @echo "CI gate passed"
 
@@ -66,7 +67,7 @@ changelog:
 metrics:
     @echo "largest files:"; find {{package}}/Sources -name '*.swift' -exec wc -l {} + | sort -rn | head -11
     @echo "AGENTS.md bytes/lines:"; wc -c -l {{root}}/AGENTS.md
-    @echo "a11y literals:"; grep -rho 'accessibilityIdentifier("' --include='*.swift' {{package}}/Sources {{root}}/SmartTubeApp/Sources | wc -l
+    @echo "a11y literals:"; grep -rho 'accessibilityIdentifier("' --include='*.swift' {{package}}/Sources "{{root}}/SmartTubeApp/Smart Tube" | wc -l
     @echo "sleep( in UITests:"; grep -rhoE '\bsleep\(' {{root}}/SmartTubeApp/UITests | wc -l
     @echo "XCTSkip:"; grep -rho 'XCTSkip' {{root}}/SmartTubeApp/UITests | wc -l
     @echo ".shared reads in Views:"; grep -rho '\.shared\b' --include='*.swift' {{package}}/Sources/SmartTubeIOS/Views | wc -l

@@ -3,6 +3,10 @@
 Before proposing an architecture change, read this folder; a rejected idea is re-proposed only
 with new evidence. Each ADR is ≤ 40 lines and uses `template.md`'s MADR-minimal format.
 
+ADRs 0001–0009 came from upstream. 0006 and 0007 are about upstream's iOS TOS player, which
+the tvOS app doesn't use, so they don't constrain this fork. ADRs mention upstream's private
+`docs/modernization/` plan; this fork doesn't have it.
+
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-maintainability-baseline.md) | Maintainability baseline | accepted |
