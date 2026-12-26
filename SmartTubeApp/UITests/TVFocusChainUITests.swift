@@ -179,11 +179,16 @@ final class TVFocusChainUITests: XCTestCase {
         XCTAssertTrue(titleLabel.waitForExistence(timeout: 15), "Player must open")
         Thread.sleep(forTimeInterval: 1.0)
 
-        // First Up shows controls and highlights Play/Pause; second Up highlights More.
+        // Up shows controls and highlights Play/Pause; Down moves to the bottom row,
+        // where More is the rightmost control. Extra Right presses stop at More.
         remote.press(.up)
         Thread.sleep(forTimeInterval: 0.4)
-        remote.press(.up)
+        remote.press(.down)
         Thread.sleep(forTimeInterval: 0.4)
+        for _ in 0..<3 {
+            remote.press(.right)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
         XCTAssertTrue(
             app.buttons["player.moreButton"].firstMatch.exists,
             "Ellipsis control must be present before activation")

@@ -12,6 +12,18 @@ extension PlaybackViewModel {
         settings.preferredCaptionLanguage = track?.languageCode
     }
 
+    /// Captions on/off shortcut. Turning on picks the saved caption language, then
+    /// the device's languages, preferring human-made tracks (see `defaultTrack`).
+    public func toggleCaptions() {
+        if selectedCaption != nil {
+            selectCaption(nil)
+            return
+        }
+        let languages = [settings.preferredCaptionLanguage].compactMap { $0 } + Locale.preferredLanguages
+        guard let track = availableCaptions.defaultTrack(preferredLanguages: languages) else { return }
+        selectCaption(track)
+    }
+
     func updateCaptionCue(for time: TimeInterval) {
         captionsManager.updateCaptionCue(for: time)
     }
@@ -20,16 +32,10 @@ extension PlaybackViewModel {
     /// Call this after `availableCaptions` is populated on video load.
     /// Does nothing when `preferredCaptionLanguage` is nil (captions stay off).
     func autoApplyCaptionPreference(tracks: [CaptionTrack]) {
-        guard let code = settings.preferredCaptionLanguage, !code.isEmpty, !tracks.isEmpty else {
-            return
-        }
-        // Exact match first, then BCP-47 prefix match (e.g. "en" matches "en-US").
-        let base = code.components(separatedBy: "-").first ?? code
-        if let match = tracks.first(where: { $0.languageCode == code })
-            ?? tracks.first(where: { $0.languageCode.hasPrefix(base) })
-        {
+        guard let code = settings.preferredCaptionLanguage else { return }
+        // No match: leave captions off rather than forcing a wrong language.
+        if let match = tracks.firstMatching(languageCode: code) {
             captionsManager.selectCaption(match, currentTime: currentTime)
         }
-        // No match: leave captions off rather than forcing a wrong language.
     }
 }

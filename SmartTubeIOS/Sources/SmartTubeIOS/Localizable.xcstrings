@@ -13897,6 +13897,9 @@
         }
       }
     },
+    "On" : {
+      "comment" : "Accessibility value for the player's captions button when captions are showing"
+    },
     "On any device, open the link below and enter the code." : {
       "comment" : "Sign-in activation screen subtitle (tvOS)",
       "extractionState" : "manual",

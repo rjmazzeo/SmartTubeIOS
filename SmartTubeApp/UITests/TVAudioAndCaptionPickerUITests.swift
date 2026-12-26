@@ -152,13 +152,14 @@ final class TVAudioAndCaptionPickerUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
         let moreBtn = element(identifier: "player.moreButton")
         var reachedMoreBtn = false
-        // Try Up to shift focus to the controls toolbar, then Right/Left to reach moreButton.
-        for _ in 0..<6 {
+        // moreButton is the rightmost control in the bottom row: Down to reach that
+        // row, then Right/Left to reach moreButton.
+        for _ in 0..<3 {
             if moreBtn.hasFocus {
                 reachedMoreBtn = true
                 break
             }
-            remote.press(.up)
+            remote.press(.down)
             Thread.sleep(forTimeInterval: 0.3)
         }
         if !reachedMoreBtn {

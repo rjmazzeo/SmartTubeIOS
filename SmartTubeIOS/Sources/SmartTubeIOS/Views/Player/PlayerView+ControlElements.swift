@@ -153,21 +153,8 @@ struct PlayerControlsOverlay: View {
                     .frame(width: 40, height: 40)
                     .accessibilityIdentifier("player.airPlayButton")
                 #endif
-                // Share / Download menu
-                #if os(tvOS)
-                tvOverlayControl(
-                    highlighted: highlightedControl == .more,
-                    scale: 1.5,
-                    shadowRadius: 12,
-                    identifier: "player.moreButton",
-                    width: 64,
-                    height: 64
-                ) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 18 * controlScale))
-                        .foregroundStyle(.white)
-                }
-                #else
+                // Share / Download menu (tvOS keeps it in the bottom row instead)
+                #if !os(tvOS)
                 Button {
                     controlsLog.notice(
                         "[menu] ... button tapped — controlsVisible=\(vm.controlsVisible) showMoreMenu=\(showMoreMenu)")
@@ -406,6 +393,41 @@ struct PlayerControlsOverlay: View {
                     .buttonStyle(.plain)
                     .disabled(!vm.hasNext)
                     .accessibilityIdentifier("player.nextBtn")
+                    #endif
+
+                    // Captions on/off — only present when the video has caption tracks.
+                    // The full track list stays in the More menu.
+                    #if os(tvOS)
+                    if !vm.availableCaptions.isEmpty {
+                        tvOverlayControl(
+                            highlighted: highlightedControl == .captions,
+                            scale: 1.55,
+                            shadowRadius: 14,
+                            identifier: "player.captionsBtn",
+                            width: 64,
+                            height: 64
+                        ) {
+                            Image(systemName: vm.selectedCaption == nil ? AppSymbol.captionsOff : AppSymbol.captionsOn)
+                                .font(.system(size: 18 * controlScale))
+                                .foregroundStyle(.white)
+                        }
+                        .accessibilityLabel(Text("Captions", bundle: .module))
+                        .accessibilityValue(Text(vm.selectedCaption == nil ? "Off" : "On", bundle: .module))
+                    }
+
+                    // More menu — bottom right, where Apple TV players keep their options.
+                    tvOverlayControl(
+                        highlighted: highlightedControl == .more,
+                        scale: 1.55,
+                        shadowRadius: 14,
+                        identifier: "player.moreButton",
+                        width: 64,
+                        height: 64
+                    ) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 18 * controlScale))
+                            .foregroundStyle(.white)
+                    }
                     #endif
                 }
                 .font(.caption)

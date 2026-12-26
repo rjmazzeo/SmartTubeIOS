@@ -55,13 +55,13 @@ extension PlayerView {
     /// `tvNextControl(from:direction:)` rather than SwiftUI's native focus
     /// engine, giving full control over the d-pad routing logic.
     enum TVPlayerControl: Equatable {
-        case back, channel, more  // top row
+        case back, channel  // top row
         case seekBack, playPause, seekForward  // centre row
-        case prevVideo, prevChapter, nextChapter, nextVideo  // bottom row
+        case prevVideo, prevChapter, nextChapter, nextVideo, captions, more  // bottom row
 
         var isTopRow: Bool {
             switch self {
-            case .back, .channel, .more: true
+            case .back, .channel: true
             default: false
             }
         }
@@ -99,7 +99,6 @@ extension PlayerView {
         case .left:
             switch current {
             // top row
-            case .more: return .channel
             case .channel: return .back
             // center row
             case .playPause: return .seekBack
@@ -108,13 +107,14 @@ extension PlayerView {
             case .prevChapter: return .prevVideo
             case .nextChapter: return .prevChapter
             case .nextVideo: return vm.chapters.isEmpty ? .prevVideo : .nextChapter
+            case .captions: return .nextVideo
+            case .more: return vm.availableCaptions.isEmpty ? .nextVideo : .captions
             default: return current
             }
         case .right:
             switch current {
             // top row
             case .back: return .channel
-            case .channel: return .more
             // center row
             case .seekBack: return .playPause
             case .playPause: return .seekForward
@@ -122,10 +122,12 @@ extension PlayerView {
             case .prevVideo: return vm.chapters.isEmpty ? .nextVideo : .prevChapter
             case .prevChapter: return .nextChapter
             case .nextChapter: return .nextVideo
+            case .nextVideo: return vm.availableCaptions.isEmpty ? .more : .captions
+            case .captions: return .more
             default: return current
             }
         case .up:
-            if current.isCenterRow { return .more }  // center → top row
+            if current.isCenterRow { return .channel }  // center → top row
             if !current.isCenterRow && !current.isTopRow {
                 // bottom row → center row (map by position)
                 switch current {
@@ -169,6 +171,7 @@ extension PlayerView {
         case .prevChapter: if vm.hasPreviousChapter { vm.skipToPreviousChapter() }
         case .nextChapter: if vm.hasNextChapter { vm.skipToNextChapter() }
         case .nextVideo: if vm.hasNext { vm.playNext() }
+        case .captions: vm.toggleCaptions()
         }
     }
 
