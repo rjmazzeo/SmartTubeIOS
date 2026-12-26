@@ -477,7 +477,8 @@ extension InnerTubeAPI {
     ///   - lengthSeconds: Total video duration in seconds (`len`).
     ///   - segmentStart: Playhead position (seconds) when the current play segment began (`st`).
     ///   - segmentEnd: Playhead position (seconds) when the current play segment ended (`et`/`cmt`).
-    ///   - final: Marks the video as fully watched (`final=1`).
+    ///   - final: Logged only. Every watchtime ping sends `final=1`; the caller marks the video
+    ///     fully watched by passing `segmentStart == segmentEnd == lengthSeconds`.
     public func reportWatchtime(
         videoId: String,
         cpn: String,
@@ -492,123 +493,107 @@ extension InnerTubeAPI {
                 "reportWatchtime skipped — no ei/vm/of for \(videoId, privacy: .public) (ping would not be credited)")
             return
         }
-        var params: [String: String] = [
+        // Every watchtime ping carries final=1, as Android's TrackingApi does: when the
+        // /player request carried the cpn, YouTube keeps the resume position only from a
+        // ping that ends the session, and a later one still moves it. Without final=1 the
+        // record was created but its position stayed at a placeholder (~10%).
+        // `final` only changes the st/et values the caller passes in.
+        let params: [String: String] = [
             "docid": videoId,
             "len": Self.formatSeconds(lengthSeconds),
             "st": Self.formatSeconds(segmentStart),
             "et": Self.formatSeconds(segmentEnd),
             "cmt": Self.formatSeconds(segmentEnd),
             "cpn": cpn,
+            "final": "1",
         ]
-        if final { params["final"] = "1" }
         await pingStatsEndpoint("watchtime", session: session, params: params)
         tubeLog.notice(
             "reportWatchtime: videoId=\(videoId, privacy: .public) st=\(Int(segmentStart))s et=\(Int(segmentEnd))s final=\(final, privacy: .public)"
         )
     }
 
-    /// Fetches account-bound playback tracking URLs by making an authenticated WEB-client
-    /// `/player` request. The iOS-client player request (used for HLS stream URLs) is
-    /// unauthenticated, so its `playbackTracking` URLs carry no account context. A WEB-client
-    /// request on www.youtube.com (the same endpoint the IFrame player and youtube.com use)
-    /// returns URLs that YouTube has pre-bound to the signed-in account server-side — pinging
-    /// those URLs records the view in watch history.
+    /// Fetches account-bound playback tracking URLs with an authenticated `/player` request.
     ///
-    /// Endpoint: `https://www.youtube.com/youtubei/v1/player` via `postWebSafari`. The web
-    /// client uses **SAPISIDHASH** auth when `self.sapisid` is set (obtained from
-    /// `AuthService.fetchYouTubeWebCookies()` after every device-code sign-in — see
-    /// `AuthService+DeviceFlow.swift:71`), or falls back to Bearer+X-Goog-AuthUser when no
-    /// SAPISID is available. Both are legitimate web-session auth schemes from YouTube's
-    /// perspective.
+    /// The primary player request (iOS client, then fallback clients such as visionOS) is
+    /// unauthenticated, so the `ei`/`vm`/`of` session params in its `playbackTracking` URLs
+    /// belong to an anonymous visitor. Pings built from them return HTTP 200 but are never
+    /// credited to the signed-in account, which is why watch progress didn't sync between
+    /// devices. Only URLs minted by an authenticated request are account-bound.
     ///
-    /// Why not the TV client on googleapis.com (the previous implementation): the
-    /// googleapis.com InnerTube surface is a restricted API that exposes
-    /// streamingData/playabilityStatus/videoDetails but does NOT include `playbackTracking`
-    /// in the response. Confirmed live (user retest after #288's three fixes, 2026-07-08):
-    /// the TV endpoint returned videoDetails/playabilityStatus but the `playbackTracking`
-    /// key was always absent. The www.youtube.com web endpoint reliably returns it.
+    /// Attempts, in order:
+    /// 1. WEB client on www.youtube.com with **SAPISIDHASH** — only when a web session
+    ///    cookie exists. For TV device-code sign-ins the cookie exchange (OAuthLogin and
+    ///    Multilogin) is refused by Google, so this is normally skipped.
+    /// 2. **TVHTML5** client on www.youtube.com with the Bearer token. This is the client the
+    ///    device-code token is issued for, and the endpoint Android SmartTube uses for its
+    ///    player and tracking requests. (The WEB client on the same host rejects the Bearer
+    ///    token with HTTP 400, and youtubei.googleapis.com omits `playbackTracking`.)
     ///
-    /// Called in parallel with the primary iOS player fetch; only the tracking URLs are kept.
-    public func fetchAuthenticatedTrackingURLs(videoId: String) async -> PlaybackTrackingURLs? {
+    /// `cpn` is the Client Playback Nonce the pings will carry. It goes in the request body
+    /// (as Android's QueryBuilder does) so YouTube links the pings to this playback.
+    ///
+    /// Returns nil when no attempt yields tracking URLs. Callers must then skip the pings
+    /// rather than fall back to the anonymous URLs.
+    public func fetchAuthenticatedTrackingURLs(videoId: String, cpn: String? = nil) async -> PlaybackTrackingURLs? {
         guard authToken != nil || sapisid != nil else {
             return nil
         }
-        do {
-            let body = await buildTrackingURLsBody(videoId: videoId)
-            let data = try await postWebSafari(body: body, allowBearerFallback: true)
-            guard
-                let tracking = data["playbackTracking"] as? [String: Any],
-                let pbStr = (tracking["videostatsPlaybackUrl"] as? [String: Any])?["baseUrl"] as? String,
-                let wtStr = (tracking["videostatsWatchtimeUrl"] as? [String: Any])?["baseUrl"] as? String,
-                let pbURL = URL(string: pbStr),
-                let wtURL = URL(string: wtStr)
-            else {
+        if sapisid != nil {
+            do {
+                let body = await buildTrackingURLsBody(videoId: videoId, cpn: cpn)
+                let data = try await postWebSafari(body: body)
+                if let urls = Self.parseTrackingURLs(from: data) {
+                    tubeLog.notice(
+                        "fetchAuthenticatedTrackingURLs: account-bound URLs via WEB/SAPISIDHASH for \(videoId, privacy: .public)"
+                    )
+                    return urls
+                }
                 tubeLog.notice(
-                    "fetchAuthenticatedTrackingURLs: no tracking data in WEB player response for \(videoId, privacy: .public)"
+                    "fetchAuthenticatedTrackingURLs: no playbackTracking in WEB response for \(videoId, privacy: .public)")
+            } catch {
+                tubeLog.error(
+                    "fetchAuthenticatedTrackingURLs: WEB/SAPISIDHASH failed for \(videoId, privacy: .public): \(error, privacy: .public)"
                 )
-                return nil
+            }
+        }
+        guard authToken != nil else { return nil }
+        do {
+            let data = try await postTV(
+                endpoint: "player", body: buildTVTrackingURLsBody(videoId: videoId, cpn: cpn), host: baseURL)
+            if let urls = Self.parseTrackingURLs(from: data) {
+                tubeLog.notice(
+                    "fetchAuthenticatedTrackingURLs: account-bound URLs via TVHTML5/Bearer for \(videoId, privacy: .public)"
+                )
+                return urls
             }
             tubeLog.notice(
-                "fetchAuthenticatedTrackingURLs: account-bound URLs obtained for \(videoId, privacy: .public)")
-            return PlaybackTrackingURLs(playbackURL: pbURL, watchtimeURL: wtURL)
+                "fetchAuthenticatedTrackingURLs: no playbackTracking in TVHTML5 response for \(videoId, privacy: .public) keys=\(Array(data.keys), privacy: .public)"
+            )
         } catch {
             tubeLog.error(
-                "fetchAuthenticatedTrackingURLs failed for \(videoId, privacy: .public): \(error, privacy: .public)")
-            return nil
+                "fetchAuthenticatedTrackingURLs: TVHTML5/Bearer failed for \(videoId, privacy: .public): \(error, privacy: .public)"
+            )
         }
+        return nil
     }
 
-    /// Same as `fetchAuthenticatedTrackingURLs(videoId:)` but uses the supplied token directly
-    /// instead of reading `self.authToken`. Use this when the caller holds the token but cannot
-    /// guarantee that `setAuthToken` has already propagated to the actor (e.g. prefetch tasks
-    /// that start before `PlaybackViewModel.updateAuthToken` has had a chance to run).
-    public func fetchAuthenticatedTrackingURLs(videoId: String, usingToken token: String) async -> PlaybackTrackingURLs?
-    {
-        do {
-            let body = await buildTrackingURLsBody(videoId: videoId)
-            // Mirror the with-token path: postWebSafari reads authToken / sapisid from the
-            // actor for its auth-scheme dispatch. The actor's authToken should already be set
-            // by the time prefetch runs (PlaybackViewModel's updateAuthToken is called before
-            // prefetch in the standard path). If the caller has a token but the actor doesn't
-            // yet, seed it here so postWebSafari can use Bearer+AuthUser as a fallback when
-            // SAPISIDHASH is unavailable.
-            if authToken == nil { authToken = token }
-            let data = try await postWebSafari(body: body, allowBearerFallback: true)
-            guard
-                let tracking = data["playbackTracking"] as? [String: Any],
-                let pbStr = (tracking["videostatsPlaybackUrl"] as? [String: Any])?["baseUrl"] as? String,
-                let wtStr = (tracking["videostatsWatchtimeUrl"] as? [String: Any])?["baseUrl"] as? String,
-                let pbURL = URL(string: pbStr),
-                let wtURL = URL(string: wtStr)
-            else {
-                tubeLog.notice(
-                    "fetchAuthenticatedTrackingURLs: no tracking data in WEB player response for \(videoId, privacy: .public)"
-                )
-                return nil
-            }
-            tubeLog.notice(
-                "fetchAuthenticatedTrackingURLs: account-bound URLs obtained for \(videoId, privacy: .public)")
-            return PlaybackTrackingURLs(playbackURL: pbURL, watchtimeURL: wtURL)
-        } catch {
-            tubeLog.error(
-                "fetchAuthenticatedTrackingURLs failed for \(videoId, privacy: .public): \(error, privacy: .public)")
-            return nil
-        }
+    /// Extracts `playbackTracking.videostats{Playback,Watchtime}Url.baseUrl` from a player response.
+    static func parseTrackingURLs(from data: [String: Any]) -> PlaybackTrackingURLs? {
+        guard
+            let tracking = data["playbackTracking"] as? [String: Any],
+            let pbStr = (tracking["videostatsPlaybackUrl"] as? [String: Any])?["baseUrl"] as? String,
+            let wtStr = (tracking["videostatsWatchtimeUrl"] as? [String: Any])?["baseUrl"] as? String,
+            let pbURL = URL(string: pbStr),
+            let wtURL = URL(string: wtStr)
+        else { return nil }
+        return PlaybackTrackingURLs(playbackURL: pbURL, watchtimeURL: wtURL)
     }
 
     /// Builds the WEB-client `/player` body for a tracking-URLs-only request on
-    /// www.youtube.com (via postWebSafari). Mirrors `fetchPlayerInfoWebSafari`'s body shape:
-    /// the web client + `playbackContext.contentPlaybackContext` (with optional
-    /// `signatureTimestamp`). The web endpoint does not use the TV `att/get` attestation
-    /// (`fetchAttestationToken` would fail on the web transport), so the previous
-    /// `serviceIntegrityDimensions.poToken` line is removed.
-    ///
-    /// History: an earlier version of this function used the TV client on googleapis.com
-    /// (a restricted API that does not return `playbackTracking` at all), then was updated
-    /// to use a richer body shape with the TV client — which still didn't return
-    /// `playbackTracking`. The actual fix is the endpoint, not the body — confirmed live
-    /// (user retest 2026-07-08).
-    private func buildTrackingURLsBody(videoId: String) async -> [String: Any] {
+    /// www.youtube.com (via postWebSafari): the web client + `playbackContext.contentPlaybackContext`
+    /// (with optional `signatureTimestamp`).
+    private func buildTrackingURLsBody(videoId: String, cpn: String?) async -> [String: Any] {
         var clientFields = (webSafariClientContext["client"] as? [String: Any]) ?? [:]
         if let vd = visitorData { clientFields["visitorData"] = vd }
         let sts = await fetchSignatureTimestampIfNeeded()
@@ -617,6 +602,25 @@ extension InnerTubeAPI {
 
         var body = makeBody(client: ["client": clientFields])
         body["videoId"] = videoId
+        if let cpn { body["cpn"] = cpn }
+        body["playbackContext"] = ["contentPlaybackContext": cpbc]
+        return body
+    }
+
+    /// Builds the TVHTML5 `/player` body for a tracking-URLs-only request. Same shape as
+    /// `buildTrackingURLsBody` but with the TV client context the Bearer token is issued for.
+    private func buildTVTrackingURLsBody(videoId: String, cpn: String?) async -> [String: Any] {
+        var clientFields = (tvClientContext["client"] as? [String: Any]) ?? [:]
+        if let vd = visitorData { clientFields["visitorData"] = vd }
+        let sts = await fetchSignatureTimestampIfNeeded()
+        var cpbc: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
+        if let sts { cpbc["signatureTimestamp"] = sts }
+
+        var body = makeBody(client: ["client": clientFields])
+        body["videoId"] = videoId
+        if let cpn { body["cpn"] = cpn }
+        body["racyCheckOk"] = true
+        body["contentCheckOk"] = true
         body["playbackContext"] = ["contentPlaybackContext": cpbc]
         return body
     }

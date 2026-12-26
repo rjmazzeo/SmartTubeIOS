@@ -612,19 +612,19 @@ extension PlaybackViewModel {
             }
 
             // --- Player info (stream URLs + metadata) ---
-            // Kick off an authenticated TV-client player request in parallel with the
-            // primary iOS player fetch when the cache doesn't already have tracking URLs.
-            // cached.trackingURLs is PlaybackTrackingURLs?? — .some(nil) means the prefetch
-            // ran before auth was ready; treat that as a miss so we still get live URLs.
+            // Tracking URLs decide which account a watch-progress ping is credited to.
+            // Signed in: always fetch account-bound URLs in parallel with the player fetch.
+            // The cached URLs come from the prefetch's unauthenticated player request, so
+            // pings built from them land on an anonymous visitor, not the account.
+            // Signed out: the cached (or primary-response) anonymous URLs are all there is.
             let cachedTrackingURLs: PlaybackTrackingURLs? = cached.trackingURLs.flatMap { $0 }
             let authTrackingTask: Task<PlaybackTrackingURLs?, Never>?
-            if cachedTrackingURLs != nil {
-                // Tracking URLs came from the cache; no need for a parallel TV-client call.
-                authTrackingTask = nil
-            } else {
-                authTrackingTask = Task<PlaybackTrackingURLs?, Never> { [api = self.api] in
-                    await api.fetchAuthenticatedTrackingURLs(videoId: video.id)
+            if hasAuthToken {
+                authTrackingTask = Task<PlaybackTrackingURLs?, Never> { [api = self.api, cpn = tracker.currentCPN] in
+                    await api.fetchAuthenticatedTrackingURLs(videoId: video.id, cpn: cpn)
                 }
+            } else {
+                authTrackingTask = nil
             }
 
             // Fetch player info using the iOS client (unauthenticated).
@@ -1470,17 +1470,31 @@ extension PlaybackViewModel {
         guard !Task.isCancelled else { return }
 
         // --- Tracking URLs ---
+        // Signed in: only account-bound URLs. Never fall back to the anonymous ones, which
+        // would report progress that YouTube accepts (HTTP 200) but credits to nobody.
+        // Account-bound URLs aren't cached: the cache is keyed by video, not by account.
         let resolvedTrackingURLs: PlaybackTrackingURLs?
-        if let cachedTracking = cachedTrackingURLs {
+        let trackingSource: String
+        if hasAuthToken {
+            // Fallback playback (exhaustiveRetry → launchPhase2) passes no task, so fetch here.
+            if let authTrackingTask {
+                resolvedTrackingURLs = await authTrackingTask.value
+            } else {
+                resolvedTrackingURLs = await api.fetchAuthenticatedTrackingURLs(
+                    videoId: video.id, cpn: tracker.currentCPN)
+            }
+            trackingSource = resolvedTrackingURLs != nil ? "account-bound" : "none (signed in, pings skipped)"
+        } else if let cachedTracking = cachedTrackingURLs {
             resolvedTrackingURLs = cachedTracking
-            playerLog.notice("cache HIT: trackingURLs")
+            trackingSource = "anonymous (cache)"
         } else {
-            resolvedTrackingURLs = await authTrackingTask?.value ?? info.trackingURLs
+            resolvedTrackingURLs = info.trackingURLs
+            trackingSource = "anonymous (player response)"
             await VideoPreloadCache.shared.store(trackingURLs: resolvedTrackingURLs, for: video.id)
         }
         guard !Task.isCancelled else { return }
         tracker.setTrackingURLs(resolvedTrackingURLs)
-        playerLog.notice("activeTrackingURLs resolved: \(resolvedTrackingURLs != nil ? "account-bound" : "none")")
+        playerLog.notice("activeTrackingURLs resolved: \(trackingSource)")
 
         // BUG-015 fix: read currentAuthToken per-prefetch-call so a token refresh mid-loop
         // uses the fresh token rather than a stale snapshot captured before the loop starts.

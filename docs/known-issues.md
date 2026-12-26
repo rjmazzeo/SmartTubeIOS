@@ -5,6 +5,19 @@ we suspect; delete it when the fix lands. Seen on the tvOS simulator unless note
 
 ## Player
 
+Found while fixing watch-progress reporting (2026-12-26), with two simulators on one account.
+
+- **Watch progress doesn't sync between devices yet (unverified fix).** Pings now use signed-in
+  TVHTML5 tracking URLs, and YouTube does create a record for the account. But the other device
+  resumed at ~10% (24s of 246s, 6s of 65s) instead of the reported ~52–55%. Last change, not yet
+  verified live: send the cpn in the tracking `/player` body and `final=1` on every watchtime
+  ping, as Android's `TrackingApi`/`QueryBuilder` do. To verify: watch a fresh video to the
+  middle on one simulator, wait ~5 min, check its card and resume point on the other.
+- **"Sign in to confirm you're not a bot" on every unauthenticated client.** After heavy
+  testing from one IP, iOS, visionOS, MWEB, Android and WebSafari all returned `LOGIN_REQUIRED`
+  for videos that had played minutes earlier. Only the signed-in TV client answered, and only
+  with streams AVPlayer can't use (`skipMuxed=true`, no adaptive), so the video fails.
+
 Found while verifying resume-from-YouTube (2026-12-25).
 
 - **Related videos are always empty.** `fetchNextInfo` logs `[parseRelatedVideos] found=0` for

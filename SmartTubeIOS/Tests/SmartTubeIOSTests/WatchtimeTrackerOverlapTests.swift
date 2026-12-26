@@ -18,6 +18,9 @@ private final class StatsCountingURLProtocol: URLProtocol, @unchecked Sendable {
     static func watchtimePings() -> [URL] {
         lock.withLock { urls.filter { $0.path.hasSuffix("/api/stats/watchtime") } }
     }
+    static func playbackPings() -> [URL] {
+        lock.withLock { urls.filter { $0.path.hasSuffix("/api/stats/playback") } }
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -37,22 +40,32 @@ private final class StatsCountingURLProtocol: URLProtocol, @unchecked Sendable {
 @Suite("WatchtimeTracker overlapping checkpoints", .serialized)
 struct WatchtimeTrackerOverlapTests {
 
-    private func makeTracker() -> WatchtimeTracker {
+    private func makeTracker(withTrackingURLs: Bool = true) -> WatchtimeTracker {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StatsCountingURLProtocol.self]
         let api = InnerTubeAPI(authToken: "fake-token", session: URLSession(configuration: config))
         let tracker = WatchtimeTracker(api: api)
         _ = tracker.transition(
             to: "overlapvid-\(UUID().uuidString)", cpn: "cpn", flushPosition: 0, flushDuration: 0)
-        let bound = URL(string: "https://s.youtube.com/api/stats/watchtime?ei=E&vm=V&of=O")!
-        tracker.setTrackingURLs(PlaybackTrackingURLs(playbackURL: bound, watchtimeURL: bound))
+        if withTrackingURLs { tracker.setTrackingURLs(Self.boundURLs) }
         return tracker
     }
 
+    private static let boundURLs: PlaybackTrackingURLs = {
+        let bound = URL(string: "https://s.youtube.com/api/stats/watchtime?ei=E&vm=V&of=O")!
+        return PlaybackTrackingURLs(playbackURL: bound, watchtimeURL: bound)
+    }()
+
+    private func queryValue(_ name: String, in url: URL?) -> String? {
+        url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value }
+    }
+
+    /// The fully-watched ping reports the whole video: st == et == len.
+    /// (Every watchtime ping carries final=1, so that flag can't identify it.)
     private func finalFlags(_ urls: [URL]) -> [Bool] {
         urls.map { url in
-            URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-                .contains { $0.name == "final" && $0.value == "1" } ?? false
+            let st = queryValue("st", in: url)
+            return st != nil && st == queryValue("et", in: url) && st == queryValue("len", in: url)
         }
     }
 
@@ -120,5 +133,37 @@ struct WatchtimeTrackerOverlapTests {
         await tracker.checkpoint(position: 40, duration: 1000)
         await tracker.checkpoint(position: 70, duration: 1000)
         #expect(StatsCountingURLProtocol.watchtimePings().count == 3)
+    }
+
+    @Test("a checkpoint before the tracking URLs arrive doesn't use up the playback ping")
+    func checkpointBeforeTrackingURLsDefersRecord() async {
+        // Tracking URLs resolve in the background; the first checkpoint can run first.
+        // It used to mark the watch record opened even though the ping was dropped, so the
+        // playback ping never went out and YouTube ignored every later watchtime ping.
+        StatsCountingURLProtocol.reset()
+        let tracker = makeTracker(withTrackingURLs: false)
+        await tracker.checkpoint(position: 5, duration: 1000)
+        #expect(StatsCountingURLProtocol.playbackPings().isEmpty)
+        #expect(StatsCountingURLProtocol.watchtimePings().isEmpty)
+
+        tracker.setTrackingURLs(Self.boundURLs)
+        await tracker.checkpoint(position: 35, duration: 1000)
+        #expect(StatsCountingURLProtocol.playbackPings().count == 1)
+        let watchtime = StatsCountingURLProtocol.watchtimePings()
+        #expect(watchtime.count == 1)
+        #expect(queryValue("st", in: watchtime.first) == "0.000", "The deferred segment must start at 0")
+        #expect(queryValue("et", in: watchtime.first) == "35.000")
+    }
+
+    @Test("every watchtime ping carries final=1 (Android parity: YouTube keeps only a final ping's position)")
+    func everyWatchtimePingIsFinal() async {
+        StatsCountingURLProtocol.reset()
+        let tracker = makeTracker()
+        await tracker.checkpoint(position: 30, duration: 1000)
+        await tracker.checkpoint(position: 60, duration: 1000)
+        let pings = StatsCountingURLProtocol.watchtimePings()
+        #expect(pings.count == 2)
+        #expect(pings.allSatisfy { queryValue("final", in: $0) == "1" })
+        #expect(StatsCountingURLProtocol.playbackPings().allSatisfy { queryValue("final", in: $0) == nil })
     }
 }

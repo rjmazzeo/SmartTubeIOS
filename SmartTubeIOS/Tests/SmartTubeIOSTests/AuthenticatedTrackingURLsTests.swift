@@ -211,7 +211,9 @@ struct AuthenticatedTrackingURLsTests {
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
         StubURLProtocol.capturedHeaders = [:]
-        let api = makeAPI()
+        // No Bearer token: with one, the empty stub response would trigger the TVHTML5
+        // follow-up request, whose headers would overwrite the captured WEB ones.
+        let api = makeAPI(authToken: nil)
         await api.setSAPISID("test-sapisid-cookie-value")
         _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
 
@@ -231,18 +233,46 @@ struct AuthenticatedTrackingURLsTests {
         )
     }
 
-    @Test("fetchAuthenticatedTrackingURLs falls back to Bearer when SAPISID is absent")
-    func trackingFetchUsesBearerWithoutSAPISID() async {
+    @Test("without SAPISID the fetch uses the TVHTML5 client with Bearer on www.youtube.com")
+    func trackingFetchUsesTVClientBearerWithoutSAPISID() async {
+        // The WEB client rejects the TV device-code Bearer token with HTTP 400, which left
+        // signed-in users with anonymous tracking URLs. The token belongs to TVHTML5.
         StubURLProtocol.responses = [
             "youtube.com/": (200, Data("\"STS\":12345".utf8)),
             "youtubei/v1/player": (200, Data("{}".utf8)),
         ]
         StubURLProtocol.capturedHeaders = [:]
+        StubURLProtocol.capturedURLs = [:]
+        StubURLProtocol.capturedBodies = [:]
         let api = makeAPI()
         _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123")
 
-        let auth = StubURLProtocol.capturedHeaders["youtubei/v1/player"]?["Authorization"]
-        #expect(auth == "Bearer fake-token")
+        let headers = StubURLProtocol.capturedHeaders["youtubei/v1/player"]
+        #expect(headers?["Authorization"] == "Bearer fake-token")
+        #expect(headers?["X-YouTube-Client-Name"] == InnerTubeClients.TV.nameID)
+        #expect(StubURLProtocol.capturedURLs["youtubei/v1/player"]?.host == "www.youtube.com")
+        let body = StubURLProtocol.capturedBodies["youtubei/v1/player"].flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }
+        let client = (body?["context"] as? [String: Any])?["client"] as? [String: Any]
+        #expect(client?["clientName"] as? String == InnerTubeClients.TV.name)
+    }
+
+    @Test("the tracking /player request carries the playback's cpn")
+    func trackingRequestCarriesCPN() async {
+        // Android puts the cpn in the /player body so YouTube can tie the pings to it.
+        StubURLProtocol.responses = [
+            "youtube.com/": (200, Data("\"STS\":12345".utf8)),
+            "youtubei/v1/player": (200, Data("{}".utf8)),
+        ]
+        StubURLProtocol.capturedBodies = [:]
+        let api = makeAPI()
+        _ = await api.fetchAuthenticatedTrackingURLs(videoId: "testvid123", cpn: "CPN123")
+
+        let body = StubURLProtocol.capturedBodies["youtubei/v1/player"].flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }
+        #expect(body?["cpn"] as? String == "CPN123")
     }
 
     @Test("WebSafari playback fetch never sends Bearer (www.youtube.com rejects it; PR #129)")

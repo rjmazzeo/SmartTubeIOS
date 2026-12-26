@@ -678,7 +678,7 @@ extension InnerTubeAPI {
     /// videos. Uses the same www.youtube.com endpoint as postMWEB; no Bearer auth
     /// (cookie-based auth in yt-dlp, but HLS manifest works without auth for VOD).
     func postWebSafari(
-        body: [String: Any], visitorIdOverride: String? = nil, allowBearerFallback: Bool = false
+        body: [String: Any], visitorIdOverride: String? = nil
     ) async throws -> [String: Any] {
         guard
             var comps = URLComponents(
@@ -702,19 +702,13 @@ extension InnerTubeAPI {
         // adaptive stream URLs that the CDN serves without pot= enforcement.
         // Without auth, YouTube returns rqh=1 URLs that require pot= and still 403 on the
         // CDN probe when match=false (webVD ≠ apiVD). With SAPISID, Path A wins reliably.
-        // Bearer is opt-in: for playback, www.youtube.com is documented throughout this file as
-        // rejecting the TV device-code Bearer token with HTTP 400, and PR #129 removed an
-        // unconditional Bearer fallback here while fixing playback. Only the tracking-URL fetch
-        // opts in, where a 400 just means no account-bound URLs rather than broken playback.
+        // No Bearer here: the WEB client on www.youtube.com rejects the TV device-code Bearer
+        // token with HTTP 400 (PR #129). Bearer-authenticated requests use `postTV`.
         let authStatus: String
         if let sid = sapisid {
             request.setValue(InnerTubeAPI.sapisidhash(sapisid: sid), forHTTPHeaderField: "Authorization")
             request.setValue("1", forHTTPHeaderField: "X-Origin")
             authStatus = "SAPISIDHASH"
-        } else if allowBearerFallback, let token = authToken {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.setValue("0", forHTTPHeaderField: "X-Goog-AuthUser")
-            authStatus = "Bearer"
         } else {
             authStatus = "unauthenticated"
         }
@@ -869,15 +863,20 @@ extension InnerTubeAPI {
     /// Android alignment: when Bearer token is present, no ?key= param is sent
     /// (mirrors RetrofitOkHttpHelper — authHeaders non-empty → skip key, apply Bearer headers).
     /// When unauthenticated, the WEB key is used as on all other clients.
+    ///
+    /// `host` defaults to googleapis.com. The tracking-URL fetch passes `baseURL`
+    /// (www.youtube.com), because googleapis.com leaves `playbackTracking` out of
+    /// `/player` responses.
     func postTV(
         endpoint: String,
         body: [String: Any],
         useAuth: Bool = true,
-        explicitBearerToken: String? = nil
+        explicitBearerToken: String? = nil,
+        host: URL? = nil
     ) async throws -> [String: Any] {
         guard
             var comps = URLComponents(
-                url: playerBaseURL.appendingPathComponent(endpoint),
+                url: (host ?? playerBaseURL).appendingPathComponent(endpoint),
                 resolvingAgainstBaseURL: false)
         else {
             throw APIError.invalidURL(endpoint)

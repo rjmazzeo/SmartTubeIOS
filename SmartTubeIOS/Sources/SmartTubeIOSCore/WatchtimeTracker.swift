@@ -129,9 +129,13 @@ public final class WatchtimeTracker {
         trackingURLs = urls
         let hasSession = InnerTubeAPI.trackingSession(from: urls) != nil
         trackerLog.notice(
-            "setTrackingURLs: \(urls != nil ? "received" : "nil", privacy: .public) accountBound=\(hasSession, privacy: .public)"
+            "setTrackingURLs: \(urls != nil ? "received" : "nil", privacy: .public) hasEiVmOf=\(hasSession, privacy: .public)"
         )
     }
+
+    /// Client Playback Nonce of the current session. Send it in the `/player` request that
+    /// fetches the tracking URLs: YouTube ties the pings to that playback through it.
+    public var currentCPN: String { cpn }
 
     /// Indicates whether the tracker has the session parameters required by YouTube.
     public var hasTrackingSession: Bool {
@@ -183,6 +187,22 @@ public final class WatchtimeTracker {
         let vid = videoId
         let localCPN = cpn
         let localURLs = trackingURLs
+
+        // Tracking URLs resolve in the background and can arrive after the first checkpoint.
+        // Pings without them are dropped, so don't mark the record opened (or the final ping
+        // sent) yet: otherwise the playback ping that must precede every watchtime ping is
+        // never sent, and YouTube ignores the whole session. Save the position locally and
+        // remember where the segment started; the next checkpoint with URLs reports it.
+        guard InnerTubeAPI.trackingSession(from: localURLs) != nil else {
+            if segmentStart == nil {
+                segmentStart = Self.initialSegmentStart(for: position)
+            }
+            await VideoStateStore.shared.save(videoId: vid, position: position, duration: duration)
+            trackerLog.notice(
+                "checkpoint deferred: videoId=\(vid, privacy: .public) no tracking session yet at \(Int(position))s")
+            return
+        }
+
         let isFinal = Self.isNearEnd(position: position, duration: duration)
         let needsNewRecord =
             segmentStart == nil
