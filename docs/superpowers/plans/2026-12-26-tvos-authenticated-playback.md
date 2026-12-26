@@ -1,6 +1,6 @@
 # tvOS playback: drop the dead primary path, then play as the signed-in account
 
-Date: 2026-12-26 · Status: Phase A done; B/C ruled out; D not pursued. **Spike E (WebKit on tvOS) in progress: S1 done on the simulator; next is the Apple TV**
+Date: 2026-12-26 · Status: Phase A done; B/C ruled out; D not pursued. Spike E (WebKit on tvOS): S1 done on simulator and Apple TV; render capped at 360p (no MSE), extract has nothing to extract
 
 ## Decision (2026-12-26): park it
 
@@ -47,9 +47,18 @@ without Premium-quality gains):
 
 ### Next steps
 
-- [ ] S1 on the Apple TV: does `MediaSource` exist on real hardware? If yes, render mode can
-      reach full quality. If no, render mode is capped at 360p and only worth it for videos
-      the anonymous path can't play.
+- [x] S1 on the Apple TV ("Family room", Apple TV 4K 2nd gen, 2026-12-26): **same as the
+      simulator.** WebKit loads (606 runtime features), the page plays 640×360,
+      `MediaSourceEnabled` exists but stays off: `MediaSource`/`ManagedMediaSource` remain
+      `undefined` with every switch set. In-page `/player` calls are SABR-only for all
+      clients. Render mode is capped at 360p on tvOS; extract mode has nothing to extract.
+- Only remaining way to full quality through the web view: a **MediaSource shim**. Define
+  `MediaSource`/`SourceBuffer` in JS so YouTube's own player does SABR (signed in, PO tokens
+  and all) and hands the segments to native code over a script message handler. Native code
+  then plays them (AVSampleBufferDisplayLayer + AVSampleBufferAudioRenderer, or repackaged as
+  local HLS). Needs H.264/AAC fMP4 (ask for `avc1`/`mp4a` via `isTypeSupported`), buffered
+  ranges, `remove`, `timestampOffset`, seeking and A/V sync. Estimate: 1–3 weeks, fragile.
+  Not started.
 - [ ] S2: sign in to youtube.com inside the web view (does Google allow it?). Signed in with
       Premium, render mode should also lose the ads. Re-run the in-page client probe while signed in.
 - [ ] Render-mode UX if it's worth pursuing: Siri Remote control of the page's player
