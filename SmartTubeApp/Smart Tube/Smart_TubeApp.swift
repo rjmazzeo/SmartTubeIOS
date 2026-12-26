@@ -56,6 +56,10 @@ struct SmartTubeTVApp: App {
 
     var body: some Scene {
         WindowGroup {
+            if let spikeVideoID = TVWebKitSpikeView.launchVideoID {
+                // SPIKE (spike/tvos-webkit only)
+                TVWebKitSpikeView(videoID: spikeVideoID)
+            } else {
             RootView()
                 .environment(authService)
                 .environment(browseViewModel)
@@ -79,6 +83,7 @@ struct SmartTubeTVApp: App {
                 .onChange(of: settingsStore.settings.historyState, initial: true) { _, newState in
                     browseViewModel.updateHistoryEnabled(newState == .enabled)
                 }
+            }
         }
     }
 }
