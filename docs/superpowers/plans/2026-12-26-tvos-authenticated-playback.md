@@ -1,6 +1,6 @@
 # tvOS playback: drop the dead primary path, then play as the signed-in account
 
-Date: 2026-12-26 · Status: **parked** — Phase A done; B and C ruled out; D (SABR) not pursued. Watching upstream.
+Date: 2026-12-26 · Status: Phase A done; B/C ruled out; D not pursued. **Spike E (WebKit on tvOS) in progress: S1 done on the simulator; next is the Apple TV**
 
 ## Decision (2026-12-26): park it
 
@@ -15,6 +15,46 @@ weeks, so it's not worth it now.
 Look for SABR/UMP support, a new client that returns authenticated HLS, or a working cookie
 exchange. Also worth checking yt-dlp's TV client notes and SmartTube Android's
 MediaServiceCore. Re-run B0 (the logging is described below) if any of them changes.
+
+## Spike E: the system WKWebView on tvOS (branch `spike/tvos-webkit`)
+
+Idea (2026-12-26, from [tvOSBrowser](https://github.com/jvanakker/tvOSBrowser)): the tvOS SDK
+has no WebKit, but the runtime does. `dlopen("/System/Library/Frameworks/WebKit.framework/WebKit")`,
+then reach `WKWebView` and friends through `NSClassFromString`. Fine for a personal-use app
+that never goes to the App Store. tvOSBrowser has no licence file, so reuse the technique, not
+its code. Our spike declares `@objc` protocols mirroring the WebKit API it uses and attaches them
+to the runtime classes with `class_addProtocol`, so Swift ARC works normally.
+
+Two ways it could be used, both as an *optional* playback method (the user wants it even
+without Premium-quality gains):
+- **Extract:** pull a stream URL from a (signed-in) YouTube page and play it in our AVPlayer UI.
+- **Render:** let YouTube's own web player play inside the web view (it handles SABR itself).
+
+### S1 result (2026-12-26, tvOS 27.3 simulator, signed out, `dQw4w9WgXcQ`)
+
+- **Engine: works.** WebKit loads, `WKWebView`/`WKUserScript`/`WKWebsiteDataStore` are
+  there, the full youtube.com page renders, and `evaluateJavaScript` works.
+- **Render: works, but 360p.** The page's `<video>` plays (640×360, captions shown, an ad
+  first because signed out). `MediaSource` and `ManagedMediaSource` are `undefined`, so
+  YouTube's player falls back to the muxed itag-18 stream. WebKit's `MediaSourceEnabled`
+  runtime feature exists (default off). Turning it on (`_setEnabled:forFeature:`,
+  `_setMediaSourceEnabled:`, `_setManagedMediaSourceEnabled:`) doesn't expose `MediaSource`
+  in the simulator.
+- **Extract: nothing to extract.** The page's `ytInitialPlayerResponse` and in-page
+  `/youtubei/v1/player` calls for page/MWEB/WEB(Safari UA)/TVHTML5/IOS are all SABR-only: no
+  `hlsManifestUrl`, and no adaptive format has a `url` or `signatureCipher`. Same with the
+  desktop and mobile (m.youtube.com, iPhone UA) pages.
+
+### Next steps
+
+- [ ] S1 on the Apple TV: does `MediaSource` exist on real hardware? If yes, render mode can
+      reach full quality. If no, render mode is capped at 360p and only worth it for videos
+      the anonymous path can't play.
+- [ ] S2: sign in to youtube.com inside the web view (does Google allow it?). Signed in with
+      Premium, render mode should also lose the ads. Re-run the in-page client probe while signed in.
+- [ ] Render-mode UX if it's worth pursuing: Siri Remote control of the page's player
+      (play/pause/seek via JS), full-screen video only (`/embed/` or `/tv` page instead of
+      the desktop page), memory use on the Apple TV.
 
 ## Why
 
