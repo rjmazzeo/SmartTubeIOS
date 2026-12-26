@@ -150,10 +150,32 @@ extension InnerTubeAPI {
         walk(json)
 
         if rows.isEmpty {
-            // No shelves found — fall back to flat parse
-            if let flat = try? parseVideoGroup(from: json, title: BrowseSection.SectionType.home.defaultTitle) {
-                return [flat]
+            // No WEB rich shelves — this is a TVHTML5 response (signed in). Split the
+            // flat parse back into one row per `shelfRenderer`, keeping each shelf's title.
+            let parsed = parseVideoGroupWithShelves(
+                from: json, title: BrowseSection.SectionType.home.defaultTitle)
+            guard !parsed.shelves.isEmpty else { return [parsed.group] }
+            var tvRows: [VideoGroup] = []
+            var covered = IndexSet()
+            for shelf in parsed.shelves {
+                covered.insert(integersIn: shelf.range)
+                let videos = channelBlocklist.filter(Array(parsed.videos[shelf.range]))
+                if !videos.isEmpty {
+                    tvRows.append(VideoGroup(title: shelf.title, videos: videos, layout: .row))
+                }
             }
+            // Tiles outside any shelf (rare) go in one trailing untitled row, not dropped.
+            let loose = parsed.videos.indices.filter { !covered.contains($0) }.map { parsed.videos[$0] }
+            let looseVideos = channelBlocklist.filter(loose)
+            if !looseVideos.isEmpty {
+                tvRows.append(VideoGroup(videos: looseVideos, layout: .row))
+            }
+            guard !tvRows.isEmpty else { return [parsed.group] }
+            // Attach the page continuation to the last row, as for WEB rows below.
+            // Prefer the shelf-list token: the flat token is usually the last shelf's
+            // sideways continuation, which returns more of that row, not more shelves.
+            tvRows[tvRows.count - 1].nextPageToken = parsed.shelfPageToken ?? parsed.group.nextPageToken
+            return tvRows
         } else if let token = continuationToken {
             // Attach continuation to the last row so BrowseViewModel can paginate
             rows[rows.count - 1].nextPageToken = token
@@ -165,8 +187,36 @@ extension InnerTubeAPI {
     // MARK: - Flat video group parser
 
     func parseVideoGroup(from json: [String: Any], title: String?) throws -> VideoGroup {
+        parseVideoGroupWithShelves(from: json, title: title).group
+    }
+
+    /// A top-level TVHTML5 `shelfRenderer` found while flat-parsing: its title and the
+    /// range of the flat (pre-blocklist) video list that its tiles produced.
+    struct ShelfSpan {
+        let title: String?
+        let range: Range<Int>
+    }
+
+    /// Flat parser that also records where each top-level `shelfRenderer` starts and
+    /// ends, so the home feed can be split back into one row per shelf. The returned
+    /// group's videos are blocklist-filtered; `videos` is the unfiltered list the
+    /// spans index into.
+    func parseVideoGroupWithShelves(
+        from json: [String: Any], title: String?
+    ) -> (group: VideoGroup, videos: [Video], shelves: [ShelfSpan], shelfPageToken: String?) {
         var videos: [Video] = []
         var nextPageToken: String? = nil
+        var shelves: [ShelfSpan] = []
+        // Nesting depth of shelfRenderers being walked; only the outermost is recorded.
+        var shelfNesting = 0
+        // Continuation of the outer shelf list ("more shelves below"). Kept apart from
+        // `nextPageToken`, which each shelf's own sideways continuation overwrites.
+        var shelfPageToken: String? = nil
+        func outerContinuation(_ renderer: [String: Any]) -> String? {
+            (renderer["continuations"] as? [[String: Any]])?.first
+                .flatMap { $0["nextContinuationData"] as? [String: Any] }
+                .flatMap { $0["continuation"] as? String }
+        }
         // Tracks the approximate watched/published date from section group headers.
         // History (and similar sections) use itemSectionRenderer with a header title
         // like "Today", "Yesterday", "This week" that is the closest available date
@@ -231,7 +281,17 @@ extension InnerTubeAPI {
                     walk(r["content"] as Any, depth: depth + 1)
                     return
                 }
+                // TVHTML5 home continuation page: more shelves under sectionListContinuation.
+                if let r = dict["sectionListContinuation"] as? [String: Any] {
+                    if let token = outerContinuation(r) {
+                        shelfPageToken = token
+                        nextPageToken = token
+                    }
+                    walk(r["contents"] as Any, depth: depth + 1)
+                    return
+                }
                 if let r = dict["sectionListRenderer"] as? [String: Any] {
+                    if let token = outerContinuation(r) { shelfPageToken = token }
                     // Check for TV-style continuation token here too.
                     if let continuations = r["continuations"] as? [[String: Any]],
                         let token = continuations.first
@@ -281,9 +341,14 @@ extension InnerTubeAPI {
                         nextPageToken = contToken
                     }
                     let firstVideoIndex = videos.count
+                    shelfNesting += 1
                     walk(r["content"] as Any, depth: depth + 1)
+                    shelfNesting -= 1
                     if isFeaturedShelf(r) {
                         for index in firstVideoIndex..<videos.count { videos[index].isFeatured = true }
+                    }
+                    if shelfNesting == 0, videos.count > firstVideoIndex {
+                        shelves.append(ShelfSpan(title: shelfTitle(r), range: firstVideoIndex..<videos.count))
                     }
                     return
                 }
@@ -443,7 +508,25 @@ extension InnerTubeAPI {
         tubeLog.notice(
             "parseVideoGroup '\(title ?? "nil", privacy: .public)' → \(videos.count, privacy: .public) videos (\(videos.count - shortsCount, privacy: .public) regular, \(shortsCount, privacy: .public) shorts), nextPage=\(nextPageToken != nil ? "yes" : "no", privacy: .public) | hits: \(hitsDesc.isEmpty ? "none" : hitsDesc, privacy: .public) | misses: \(missDesc.isEmpty ? "none" : missDesc, privacy: .public)"
         )
-        return VideoGroup(title: title, videos: channelBlocklist.filter(videos), nextPageToken: nextPageToken)
+        let group = VideoGroup(title: title, videos: channelBlocklist.filter(videos), nextPageToken: nextPageToken)
+        return (group, videos, shelves, shelfPageToken)
+    }
+
+    /// Display title of a TVHTML5 `shelfRenderer`: its own `title`, else the header's
+    /// title, else the header's avatar-lockup title (channel / promo shelves).
+    func shelfTitle(_ shelf: [String: Any]) -> String? {
+        if let title = (shelf["title"] as? [String: Any]).flatMap({ extractText($0) }), !title.isEmpty {
+            return title
+        }
+        let header = (shelf["headerRenderer"] as? [String: Any])?["shelfHeaderRenderer"] as? [String: Any]
+        if let title = (header?["title"] as? [String: Any]).flatMap({ extractText($0) }), !title.isEmpty {
+            return title
+        }
+        let lockup = (header?["avatarLockup"] as? [String: Any])?["avatarLockupRenderer"] as? [String: Any]
+        if let title = (lockup?["title"] as? [String: Any]).flatMap({ extractText($0) }), !title.isEmpty {
+            return title
+        }
+        return nil
     }
 
     /// Test hook: swap the blocklist consulted by the parsers.

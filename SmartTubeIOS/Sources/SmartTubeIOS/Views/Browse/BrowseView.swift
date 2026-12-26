@@ -346,6 +346,8 @@ private struct VideoGridRow: View {
     let isFocusedRow: Bool
     let onSelect: (Video) -> Void
     let onFocus: () -> Void
+    /// Called with the card that gained focus (shelves page sideways near the end).
+    var onFocusCard: ((Video) -> Void)? = nil
 
     /// Which sides of the row have cards past the screen edge.
     @State private var overflow = RowOverflow()
@@ -358,7 +360,10 @@ private struct VideoGridRow: View {
                         video: video,
                         compact: false,
                         onSelect: { onSelect(video) },
-                        onFocus: onFocus
+                        onFocus: {
+                            onFocus()
+                            onFocusCard?(video)
+                        }
                     )
                     .containerRelativeFrame(
                         .horizontal,
@@ -409,6 +414,101 @@ private struct RowOverflow: Equatable {
     var trailing = false
 }
 #endif
+
+// MARK: - VideoShelfList
+
+/// One labeled shelf in a `VideoShelfList`.
+struct VideoShelf: Identifiable {
+    let id: String
+    let title: String?
+    let videos: [Video]
+    /// Called when focus nears the end of this shelf, to load more of it sideways.
+    var loadMore: (() -> Void)? = nil
+}
+
+/// Vertical list of labeled shelves, one horizontal row each. On tvOS the rows behave
+/// like the feed grid's: the focused shelf scrolls to the top and enlarges its cards.
+struct VideoShelfList: View {
+    let shelves: [VideoShelf]
+    let onSelect: (Video, [Video]) -> Void
+    /// Called when the last shelf appears, to load more shelves below.
+    var loadMore: (() -> Void)? = nil
+
+    #if os(tvOS)
+    @State private var focusedShelfID: String?
+    /// Cards from the end of a shelf at which focusing one pages that shelf.
+    private static let pagingLookahead = 2
+    #endif
+
+    var body: some View {
+        #if os(tvOS)
+        ScrollViewReader { proxy in
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(shelves) { shelf in
+                    VStack(alignment: .leading, spacing: 0) {
+                        shelfTitle(shelf.title)
+                        VideoGridRow(
+                            videos: shelf.videos,
+                            columnCount: 4,
+                            isFocusedRow: focusedShelfID == shelf.id,
+                            onSelect: { onSelect($0, shelf.videos) },
+                            onFocus: {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    focusedShelfID = shelf.id
+                                }
+                            },
+                            onFocusCard: { video in
+                                let tail = shelf.videos.suffix(Self.pagingLookahead)
+                                if tail.contains(where: { $0.id == video.id }) { shelf.loadMore?() }
+                            }
+                        )
+                        .focusSection()
+                    }
+                    .padding(.top, videoGridRowSpacing)
+                    .id(shelf.id)
+                    .onAppear {
+                        if shelf.id == shelves.last?.id { loadMore?() }
+                    }
+                }
+                // Trailing space so the last shelves can also scroll up to the top.
+                Color.clear
+                    .frame(height: 1)
+                    .containerRelativeFrame(.vertical) { height, _ in height * 0.6 }
+                    .accessibilityHidden(true)
+            }
+            .onChange(of: focusedShelfID) { _, id in
+                guard let id else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(id, anchor: .top)
+                }
+            }
+        }
+        .padding(.vertical, 8)
+        .focusSection()
+        #else
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(shelves) { shelf in
+                shelfTitle(shelf.title)
+                VideoRowSection(videos: shelf.videos, onSelect: { onSelect($0, shelf.videos) })
+                    .onAppear {
+                        if shelf.id == shelves.last?.id { loadMore?() }
+                    }
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func shelfTitle(_ title: String?) -> some View {
+        if let title, !title.isEmpty {
+            Text(title)
+                .font(.headline)
+                .padding(.horizontal)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
+        }
+    }
+}
 
 // MARK: - VideoRowSection
 

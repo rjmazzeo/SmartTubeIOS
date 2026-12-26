@@ -423,7 +423,7 @@ public struct HomeView: View {
         #endif
     }
 
-    // MARK: - Home shelves  (unified interleaved feed)
+    // MARK: - Home shelves  (one labeled row per shelf)
 
     private var homeShelves: some View {
         Group {
@@ -433,14 +433,11 @@ public struct HomeView: View {
             } else {
                 let hideShorts = store.settings.hideShorts
                 let hideFeatured = store.settings.hideFeaturedVideos
-                let regularVideos = homeVM.homeRegularVideos.filter {
-                    (!store.settings.hideMostRelevantSection || !$0.isMostRelevant)
-                        && (!hideFeatured || !$0.isFeatured)
-                }
                 let shortsVideos =
                     hideShorts ? [] : homeVM.homeShortsVideos.filter { !hideFeatured || !$0.isFeatured }
+                let shelves = homeShelfRows
                 // ShortsRowSection is placed OUTSIDE the ScrollView so it stays
-                // pinned at the top while the video grid scrolls beneath it.
+                // pinned at the top while the shelves scroll beneath it.
                 VStack(spacing: 0) {
                     if !shortsVideos.isEmpty {
                         ShortsRowSection(
@@ -455,10 +452,10 @@ public struct HomeView: View {
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            VideoGridSection(
-                                videos: regularVideos,
-                                onSelect: { selectVideo($0, from: regularVideos) },
-                                loadMore: { homeVM.loadMoreMerged() }
+                            VideoShelfList(
+                                shelves: shelves,
+                                onSelect: { video, shelfVideos in selectVideo(video, from: shelfVideos) },
+                                loadMore: { homeVM.loadMore(sectionId: BrowseSection.SectionType.home.rawValue) }
                             )
                             let isLoadingMore = homeVM.sections.contains { $0.isLoadingMore }
                             if isLoadingMore {
@@ -476,6 +473,44 @@ public struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// The Home tab's rows: Subscriptions first, then each of YouTube's home shelves
+    /// under its own title. Shorts are left out (they have the pinned row above) and
+    /// the feed-hiding settings apply per row; rows that end up empty are dropped.
+    /// "Hide Most Relevant" is a Subscriptions setting and is not applied here: on the
+    /// TV home feed the parser's most-relevant heuristic flags the Recommended shelf.
+    private var homeShelfRows: [VideoShelf] {
+        let hideFeatured = store.settings.hideFeaturedVideos
+        func visible(_ videos: [Video]) -> [Video] {
+            videos.filter { !$0.isShort && (!hideFeatured || !$0.isFeatured) }
+        }
+        let subsID = BrowseSection.SectionType.subscriptions.rawValue
+        let homeID = BrowseSection.SectionType.home.rawValue
+        var shelves: [VideoShelf] = []
+        if let subs = homeVM.sections.first(where: { $0.id == subsID }) {
+            shelves.append(
+                VideoShelf(
+                    id: subsID,
+                    title: BrowseSection.SectionType.subscriptions.defaultTitle,
+                    videos: visible(subs.videos),
+                    loadMore: { homeVM.loadMore(sectionId: subsID) }))
+        }
+        if homeVM.homeRows.isEmpty {
+            // No shelves (signed out / "popular" search fallback): one Recommended row.
+            let recs = homeVM.sections.first(where: { $0.id == homeID })?.videos ?? []
+            shelves.append(
+                VideoShelf(
+                    id: homeID,
+                    title: BrowseSection.SectionType.recommended.defaultTitle,
+                    videos: visible(recs),
+                    loadMore: { homeVM.loadMore(sectionId: homeID) }))
+        } else {
+            for row in homeVM.homeRows {
+                shelves.append(VideoShelf(id: row.id.uuidString, title: row.title, videos: visible(row.videos)))
+            }
+        }
+        return shelves.filter { !$0.videos.isEmpty }
     }
 
     // MARK: - Section feed  (non-Home chips)

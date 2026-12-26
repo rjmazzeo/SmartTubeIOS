@@ -43,6 +43,10 @@ public final class HomeViewModel {
     /// finish loading (avoiding mid-load rearrangement). Appended to during
     /// pagination without ever reordering existing items.
     public private(set) var mergedVideos: [Video] = []
+    /// The Recommended feed as YouTube's own shelves, in API order — one row per shelf,
+    /// each with the shelf's title. Pages append new shelves. Empty when the feed fell
+    /// back to the "popular" search (signed out / no history), which has no shelves.
+    public private(set) var homeRows: [VideoGroup] = []
 
     // MARK: - Shelf definitions (in display order)
 
@@ -198,6 +202,7 @@ public final class HomeViewModel {
             sections[i].videos.removeAll { $0.id == id }
         }
         mergedVideos.removeAll { $0.id == id }
+        removeFromHomeRows { $0.id == id }
     }
 
     public func removeChannel(id: String) {
@@ -205,6 +210,14 @@ public final class HomeViewModel {
             sections[i].videos.removeAll { $0.channelId == id }
         }
         mergedVideos.removeAll { $0.channelId == id }
+        removeFromHomeRows { $0.channelId == id }
+    }
+
+    private func removeFromHomeRows(where shouldRemove: (Video) -> Bool) {
+        for i in homeRows.indices {
+            homeRows[i].videos.removeAll(where: shouldRemove)
+        }
+        homeRows.removeAll { $0.videos.isEmpty }
     }
 
     /// Cancels all in-flight and background work (the main load task, the
@@ -226,6 +239,7 @@ public final class HomeViewModel {
         isRefreshing = true
         shortsVideos = []
         mergedVideos = []
+        homeRows = []
         for i in sections.indices {
             sections[i].videos = []
             sections[i].isLoading = true
@@ -239,18 +253,19 @@ public final class HomeViewModel {
             // The TV home feed (FEwhat_to_watch) never includes a Shorts shelf.
             async let fetchedShortsResult: ([Video], String?) = HomeViewModel.fetchShortsVideos(api: self.api)
 
-            await withTaskGroup(of: (String, [Video], String?).self) { group in
+            await withTaskGroup(of: (String, FetchResult).self) { group in
                 for state in sections {
                     let sectionId = state.id
                     let type = state.section.type
                     let api = self.api
                     group.addTask {
-                        let (videos, token) = await HomeViewModel.fetchVideos(type: type, api: api)
-                        return (sectionId, videos, token)
+                        (sectionId, await HomeViewModel.fetchVideos(type: type, api: api))
                     }
                 }
-                for await (sectionId, videos, token) in group {
+                for await (sectionId, result) in group {
                     guard !Task.isCancelled else { break }
+                    let (videos, token) = (result.videos, result.token)
+                    if !result.rows.isEmpty { homeRows = result.rows }
                     if let idx = sections.firstIndex(where: { $0.id == sectionId }) {
                         sections[idx].videos = videos
                         sections[idx].nextPageToken = token
@@ -322,7 +337,13 @@ public final class HomeViewModel {
         sections[idx].isLoadingMore = true
         let type = sections[idx].section.type
         Task {
-            let (newVideos, nextToken) = await HomeViewModel.fetchMoreVideos(type: type, token: token, api: api)
+            let result = await HomeViewModel.fetchMoreVideos(type: type, token: token, api: api)
+            let (newVideos, nextToken) = (result.videos, result.token)
+            // Continuation pages can repeat the previous page's last shelf verbatim.
+            let newRows = result.rows.filter { row in
+                !homeRows.contains { $0.title == row.title && $0.videos.map(\.id) == row.videos.map(\.id) }
+            }
+            homeRows.append(contentsOf: newRows)
             if let idx = sections.firstIndex(where: { $0.id == sectionId }) {
                 // Use a growing set so IDs that appear multiple times within
                 // newVideos itself (same page returning the same video twice)
@@ -418,12 +439,12 @@ public final class HomeViewModel {
             homeLog.notice("fetchOneShortsPage subs: fetching token=\(String(token.prefix(16)))\u{2026}")
             let more = await Self.fetchMoreVideos(type: .subscriptions, token: token, api: api)
             let existingIDs = Set(sections[idx].videos.map(\.id))
-            let newVideos = more.0.filter { !existingIDs.contains($0.id) }
+            let newVideos = more.videos.filter { !existingIDs.contains($0.id) }
             sections[idx].videos.append(contentsOf: newVideos)
-            sections[idx].nextPageToken = more.1
+            sections[idx].nextPageToken = more.token
             let newShorts = newVideos.filter { $0.isShort }.count
             homeLog.notice(
-                "fetchOneShortsPage subs: added \(newVideos.count) (\(newShorts) shorts) hasMore=\(more.1 != nil)")
+                "fetchOneShortsPage subs: added \(newVideos.count) (\(newShorts) shorts) hasMore=\(more.token != nil)")
             return !newVideos.isEmpty
         }
         return false
@@ -513,9 +534,29 @@ public final class HomeViewModel {
 
     /// Non-isolated so child tasks run on the global executor and network
     /// calls can overlap.
+    /// One section fetch: the flat video list (feeds `mergedVideos` and Shorts), the
+    /// continuation token, and — for the home feed — its shelves as rows.
+    struct FetchResult: Sendable {
+        var videos: [Video] = []
+        var token: String? = nil
+        var rows: [VideoGroup] = []
+    }
+
+    /// Home shelves ready for display: each row deduplicated within itself (ForEach
+    /// needs unique IDs) and empty rows dropped. The same video may still appear in
+    /// two different shelves, as it does on YouTube.
+    private static func displayRows(_ rows: [VideoGroup]) -> [VideoGroup] {
+        rows.map { row in
+            var copy = row
+            var seen = Set<String>()
+            copy.videos = row.videos.filter { seen.insert($0.id).inserted }
+            return copy
+        }.filter { !$0.videos.isEmpty }
+    }
+
     private static func fetchVideos(
         type: BrowseSection.SectionType, api: any InnerTubeAPIProtocol
-    ) async -> ([Video], String?) {
+    ) async -> FetchResult {
         do {
             switch type {
             case .subscriptions:
@@ -524,7 +565,8 @@ public final class HomeViewModel {
                 homeLog.notice(
                     "fetchVideos subs: total=\(group.videos.count) shorts=\(shortsCount) regular=\(group.videos.count - shortsCount)"
                 )
-                return (Array(group.videos.prefix(InnerTubeClients.maxVideoResults)), group.nextPageToken)
+                return FetchResult(
+                    videos: Array(group.videos.prefix(InnerTubeClients.maxVideoResults)), token: group.nextPageToken)
             case .home:
                 let rows = try await api.fetchHomeRows()
                 let token = rows.last(where: { $0.nextPageToken != nil })?.nextPageToken
@@ -537,21 +579,23 @@ public final class HomeViewModel {
                 if deduped.isEmpty {
                     // Home feed empty (no watch history / feedNudgeRenderer) — fall back to popular
                     let popular = try await api.search(query: "popular")
-                    return (popular.videos, popular.nextPageToken)
+                    return FetchResult(videos: popular.videos, token: popular.nextPageToken)
                 }
-                return (Array(deduped.prefix(InnerTubeClients.maxVideoResults)), token)
+                return FetchResult(
+                    videos: Array(deduped.prefix(InnerTubeClients.maxVideoResults)), token: token,
+                    rows: displayRows(rows))
             default:
-                return ([], nil)
+                return FetchResult()
             }
         } catch {
             homeLog.error("HomeViewModel fetch \(String(describing: type)): \(error.localizedDescription)")
-            return ([], nil)
+            return FetchResult()
         }
     }
 
     private static func fetchMoreVideos(
         type: BrowseSection.SectionType, token: String, api: any InnerTubeAPIProtocol
-    ) async -> ([Video], String?) {
+    ) async -> FetchResult {
         do {
             switch type {
             case .subscriptions:
@@ -562,7 +606,7 @@ public final class HomeViewModel {
                 homeLog.notice(
                     "fetchMoreVideos subs: total=\(group.videos.count) shorts=\(shortsCount) regular=\(group.videos.count - shortsCount)"
                 )
-                return (group.videos, group.nextPageToken)
+                return FetchResult(videos: group.videos, token: group.nextPageToken)
             case .home:
                 let rows = try await retryWithBackoff(label: "HomeVM.home") {
                     try await api.fetchHomeRows(continuationToken: token)
@@ -572,13 +616,13 @@ public final class HomeViewModel {
                 // in multiple shelves of the same continuation response.
                 var seen = Set<String>()
                 let deduped = rows.flatMap(\.videos).filter { seen.insert($0.id).inserted }
-                return (deduped, nextToken)
+                return FetchResult(videos: deduped, token: nextToken, rows: displayRows(rows))
             default:
-                return ([], nil)
+                return FetchResult()
             }
         } catch {
             homeLog.error("HomeViewModel loadMore \(String(describing: type)): \(error.localizedDescription)")
-            return ([], nil)
+            return FetchResult()
         }
     }
 }
